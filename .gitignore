@@ -1,0 +1,6 @@
+node_modules
+dist
+*.log
+public/stockfish*
+CHESS.zip
+.DS_Store

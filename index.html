@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHESS</title>
+<link rel="icon" href="/crest.png"><link rel="stylesheet" href="/src/style.css">
+</head>
+<body class="title">
+<nav aria-label="Game controls">
+ <button data-action="home" id="homeButton" title="Main menu" data-icon="crown">CHESS</button>
+ <div id="menus"></div><span id="mode"></span><div class="grow"></div>
+ <button data-action="settings" title="Settings" id="gear" aria-label="Settings" data-icon="gear"></button>
+ <button data-action="sound" id="speaker" title="Sound" aria-label="Toggle sound"></button>
+ <button data-action="full" title="Fullscreen" aria-label="Fullscreen" data-icon="full"></button>
+</nav>
+<section id="home" aria-label="Main menu">
+ <div id="night"></div>
+ <div id="titleMenu">
+  <div class="ornament" data-icon="crown"></div>
+  <h1>CHESS</h1>
+  <div class="line"><i></i></div>
+  <button data-action="resume" id="resume" hidden>Resume</button>
+  <button data-action="new" id="start">Start Game</button>
+  <button data-action="theater">Battle Theater</button>
+  <button data-action="settings">Settings</button>
+  <button data-action="help">How to Play</button>
+ </div>
+</section>
+<main>
+ <section class="layout">
+  <div id="field">
+   <canvas id="board" aria-label="Chessboard. Use arrows to navigate and Enter to select." tabindex="0" width="544" height="396"></canvas>
+   <div id="moment" role="status" hidden></div>
+  </div>
+  <aside>
+   <div id="brand"><img src="/crest.png" alt=""></div>
+   <div id="status" aria-live="polite"></div>
+   <button id="invite" data-action="invite" hidden>Invite Player…</button>
+   <div id="camera"><label for="view">View <kbd>V</kbd></label><select id="view"><option value="own">Your side</option><option value="other">Opponent</option><option value="top">Top down</option><option value="reverse">Top reversed</option></select></div>
+   <section id="record">
+    <h2>Move History</h2>
+    <div class="columns"><span>#</span><span>White</span><span>Black</span></div>
+    <div id="log" tabindex="0"></div>
+   </section>
+   <div class="buttons">
+    <button data-action="undo" id="back">Undo Move</button>
+    <button data-action="new" id="new" data-icon="flag">New Game</button>
+   </div>
+  </aside>
+ </section>
+ <footer><span id="hint" role="status"></span><div class="grow"></div>
+ <button id="skip" data-action="skip" hidden>Skip</button>
+ <label>Speed <select id="speed" aria-label="Animation speed"><option value="0">Off</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+ </footer>
+</main>
+<dialog id="dialog"></dialog>
+<script type="module" src="/src/main.ts"></script>
+</body></html>

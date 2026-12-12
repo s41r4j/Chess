@@ -1,0 +1,71 @@
+{
+  "w": 96,
+  "h": 84,
+  "x0": 40,
+  "y0": 66,
+  "roles": [
+    "p",
+    "n",
+    "b",
+    "r",
+    "q",
+    "k"
+  ],
+  "clips": {
+    "idle": {
+      "start": 0,
+      "length": 12
+    },
+    "select": {
+      "start": 12,
+      "length": 6
+    },
+    "walk": {
+      "start": 18,
+      "length": 8
+    },
+    "ready": {
+      "start": 26,
+      "length": 5
+    },
+    "strike": {
+      "start": 31,
+      "length": 5
+    },
+    "sweep": {
+      "start": 36,
+      "length": 6
+    },
+    "guard": {
+      "start": 42,
+      "length": 5
+    },
+    "hit": {
+      "start": 47,
+      "length": 5
+    },
+    "fall": {
+      "start": 52,
+      "length": 9
+    },
+    "cheer": {
+      "start": 61,
+      "length": 8
+    }
+  },
+  "rear": {
+    "idle": {
+      "start": 69,
+      "length": 12
+    },
+    "select": {
+      "start": 81,
+      "length": 6
+    },
+    "walk": {
+      "start": 87,
+      "length": 8
+    }
+  },
+  "fps": 10
+}
