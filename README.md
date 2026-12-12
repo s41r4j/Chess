@@ -6,7 +6,9 @@ Choose **Start Game** and pick Play Computer, Two Players on This Device or Crea
 
 - **Camera** — Tap V to cycle your side, opponent, overhead and reversed overhead. Hold V for a temporary peek across the board. The View selector and Settings offer the same presets. In a shared game White is the default near side.
 - **Play** — Drag a piece or select it and then a marked square. For an immediate battle, play e2–e4, d7–d5, e4 takes d5. Arrow keys and Enter also work. Escape clears a selection.
-- **Playback** — Space or Skip jumps to the final position. Select a history entry to replay a move. View → Board Only hides the sidebar. Settings saves camera, sound, volume, animation speed, highlights and CRT preferences in the browser.
+- **Review** — Select a history entry to show that position and replay its battle. The arrow buttons under the history, [ and ], and Home and End step through the game. Escape or End returns to the live position. The computer waits while you review.
+- **Hints and saving** — Hint (H) marks a strong move in local and computer games. Local and computer games are saved in the browser, so Resume works after a reload. Game → Copy PGN or Download PGN exports the game. Press ? for every shortcut.
+- **Playback** — Space or Skip jumps to the final position. View → Board Only hides the sidebar. Settings saves camera, sound, volume, animation speed, highlights and CRT preferences in the browser.
 - **Computer** — Choose a side and a preset or adjust the target Elo from 1320 to 3190 in steps of 10. The strength target is approximate. Browser performance, time limits and the smaller engine affect actual playing strength. Beginner uses the original short-search opponent, which is also a fallback if Stockfish cannot load. Undo takes back the last human turn and any computer reply.
 - **Highlights** — Stockfish 18 Lite evaluates the position before a capture in a separate worker with two principal variations and a 14,000-node budget. If the played capture ranks first by at least 150 centipawns, the scene gains impact rays, slow motion and a fanfare. Checkmate always gets a separate finale when animations are on. Try e4 e5 Qh5 Nc6 Qxe5+ Nxe5 for an example. The trigger is a game effect based on a short search. Playback never waits for engine analysis.
 
@@ -36,7 +38,7 @@ Open [the local server](http://127.0.0.1:4173). Select **Start Game → Create O
 
 For two devices on a trusted LAN, run `HOST=0.0.0.0 npm start` and open the server through its LAN address on port 4173 before creating the invitation. For internet play, host the Node process at a reachable HTTPS address and proxy WebSocket upgrades for `/play` with the original Host header. Use a single Node process. The default route downloads the engine on demand. The same server also serves the entire game at /CHESS.html, including a local engine copy. Opening CHESS.html from disk supports offline play only.
 
-The creator plays White. The first guest claims Black. Each tab stores a private seat key in session storage. Reload that tab to recover the seat while the server is running. Keep the invitation private. No accounts or database are used. Empty rooms expire after 24 hours. Server restarts erase rooms. Both players must agree to a rematch, which swaps colors.
+The creator plays White. The first guest claims Black. Each tab stores a private seat key in session storage. Reload that tab to recover the seat while the server is running. Keep the invitation private. No accounts or database are used. Empty rooms expire after 24 hours, or after 15 minutes if no guest ever joined. Each address can create 20 rooms per 10 minutes. Behind a reverse proxy, set TRUST_PROXY=1 so the limit uses the X-Forwarded-For address. Server restarts erase rooms. Both players must agree to a rematch, which swaps colors.
 
 ## Hosting
 
@@ -48,9 +50,9 @@ For a separate static host such as Vercel, vercel.json builds the Vite frontend 
 
 - `npm run dev` starts Vite and the room server together.
 - `npm run art` rebuilds the reference, PNG atlas, clip metadata, board, crest and [matchup matrix](docs/matrix.md).
-- `npm test` checks rules, geometry, animation isolation, script uniqueness and atlas pixels.
+- `npm test` checks rules, geometry, animation isolation, script uniqueness, atlas pixels and the room server's seats, origin check and creation limit.
 - `npm run build` type-checks, bundles the server's web client into dist and assembles the single-file edition.
-- `npm run verify` runs the built edition in Chromium at /usr/bin/chromium, starts a temporary server on port 4183 and regenerates screenshots. It exercises every timeline frame, local captures, private games, rejoining and rematches.
+- `npm run verify` runs the built edition in an installed Chrome or Chromium (set CHROMIUM_PATH to choose one), starts a temporary server on port 4183 and regenerates screenshots. It exercises every timeline frame, local captures, private games, rejoining and rematches.
 
 [Production plan and asset manifest](docs/production.md) · [Character reference](public/reference.png) · [Game preview](docs/game.png) · [Theater preview](docs/theater.png) · [Third-party notices](public/credits.txt)
 

@@ -67,12 +67,12 @@ h2{font-size:1em;font-weight:400;margin:0;padding:.28em;color:black;background:w
 .buttons .wide{grid-column:1/-1}
 #status.check{animation:alarm .5s steps(1) 4}
 @keyframes alarm{50%{background:white;color:black}}
-#tray{display:grid;gap:.15em;font-size:.82em}
+#tray{display:grid;gap:.1em;font-size:.82em;padding:0 .2em}
 .taken{display:flex;align-items:center;gap:.35em;min-height:1.15em}
 .taken>span{display:flex;flex-wrap:wrap;gap:1px;align-items:center;flex:1;min-width:0}
 .taken em{font-style:normal;opacity:.45}
 .taken b{font-weight:normal;margin-left:auto}
-.figure{width:.68em;height:.68em}
+.figure{width:1.05em;height:1.05em}
 #log span.now{background:white;color:black}
 #stepper{display:flex;gap:4px;padding-top:6px;border-top:1px solid}
 #stepper button{flex:1;padding:.15em 0}
@@ -123,11 +123,11 @@ body.boardOnly aside{display:none}
  .layout{flex-direction:column}
  #board{width:100%}
  #field{flex:none}
- aside{border:0;border-top:1px solid;display:grid;grid-template-columns:1.1fr 1fr;grid-template-rows:auto auto 1fr;height:auto;gap:12px;padding:14px;font-size:20px;width:100%;flex:1}
+ aside{border:0;border-top:1px solid;display:grid;grid-template-columns:1.1fr 1fr;grid-template-rows:repeat(5,auto) 1fr;align-content:start;height:auto;gap:10px;padding:12px;font-size:20px;width:100%;flex:1}
  #brand,kbd{display:none}
  #status{grid-column:1;font-size:22px}
  .buttons{gap:8px;grid-column:1;align-self:start}
- #record{grid-column:2;grid-row:1/8;min-height:155px}#log{height:90px}
+ #record{grid-column:2;grid-row:1/-1;min-height:155px}#log{flex:1;min-height:90px}
  #tray{grid-column:1;font-size:18px}
  #invite{grid-column:1}#camera{grid-column:1}
  footer{height:auto;min-height:48px;padding:5px 10px;gap:6px;font-size:19px}

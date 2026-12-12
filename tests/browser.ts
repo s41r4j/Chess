@@ -194,7 +194,7 @@ try{
  await b.reload();await wait(b,'exd5')
  await wait(b,'Online Game — You play Black')
  await b.getByText('Game',{exact:true}).click()
- await click(b,'[data-action="resign"]');await click(b,'[data-action="concede"]')
+ await click(b,'.drop [data-action="resign"]');await click(b,'[data-action="concede"]')
  await click(p,'dialog [data-action="rematch"]')
  await click(b,'dialog [data-action="rematch"]')
  await wait(b,'Online Game — You play White')
