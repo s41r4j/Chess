@@ -7,12 +7,13 @@ import {cast} from './catalog'
 import {Computer} from './computer'
 import {controls} from './pointer'
 import {settings,computerSetup,preferences,save} from './settings'
-import {outstanding} from './engine'
+import {advice,outstanding} from './engine'
+import Think from './think.worker?worker&inline'
 import {perspective,overhead,square} from './geometry'
 import {Link} from './network'
 import {result,side,other,validMove,type Choice,type Snapshot} from './rules'
 import {theater} from './theater'
-import {button,closeMenus,dialog,el,icon,menu,modal} from './ui'
+import {button,closeMenus,dialog,el,figure,icon,menu,modal} from './ui'
 
 const sound=new Sound(),anim=new Timeline()
 const canvas=el<HTMLCanvasElement>('board'),ctx=canvas.getContext('2d')!
@@ -21,6 +22,10 @@ const speed=el<HTMLSelectElement>('speed')
 let game=new Chess(),over='',flip=false,selected:Square|undefined,focus:Square|undefined
 let cpu:Computer|undefined
 let link:Link|undefined,round=0,pending:Choice|undefined,alerted=false
+// review is the number of plies shown while stepping through history; undefined shows the live game.
+let review:number|undefined,reviewGame:Chess|undefined
+let marks:Square[]=[],hintText='',hintSerial=0
+const shown=()=>reviewGame??game
 const art=await assets()
 menu()
 const view=el<HTMLSelectElement>('view')
@@ -53,18 +58,19 @@ view.onchange=()=>{
  preferences.view=view.value;save();changeView();view.blur()
 }
 function paint(time=performance.now(),cue:(name:import('./audio').Cue)=>void=()=>{}){
- board(ctx,art,game,anim,anim.speed?Math.floor(time/100):0,flip,selected,focus,cue,pointer.drag,camera)
+ board(ctx,art,shown(),anim,anim.speed?Math.floor(time/100):0,flip,selected,focus,cue,pointer.drag,camera,marks)
 }
 function animate(move:Move){
  const c=anim.add(move)
  if(!c){sound.play(move.captured?'clash':'step');return}
  if(c.score&&!c.mate&&preferences.highlights)void outstanding(move).then(yes=>c.epic=yes)
 }
-const blocked=()=>cpu?.color===game.turn()||!!link&&(!!link.issue||!link.state?.connected||link.state.seat!==game.turn())
+const blocked=()=>review!==undefined||cpu?.color===game.turn()||!!link&&(!!link.issue||!link.state?.connected||link.state.seat!==game.turn())
 function hint(){
  const state=link?.state
  let msg=''
  if(anim.current)msg=(anim.replay?'Replay · ':'')+(anim.current.score?.[0]??side(anim.current.move.color)+' moves '+anim.current.move.san)
+ else if(review!==undefined)msg='Reviewing move '+Math.ceil(review/2)+(review?(review%2?' (White)':' (Black)'):' · start')+' · ] next · End returns to the game'
  else if(!over&&cpu?.color===game.turn())msg='Computer is thinking…'
  else if(link?.issue)msg=link.issue
  else if(over)msg=over
@@ -75,6 +81,7 @@ function hint(){
    const count=new Set(game.moves({square:selected,verbose:true}).map(m=>m.to)).size
    msg=cast[game.get(selected)!.type]+' on '+selected+(count?' · '+count+' legal '+(count===1?'move':'moves'):' has no legal moves.')
  }
+ else if(marks.length)msg=hintText
  else msg=(game.inCheck()?'Check! ':'')+'Select a '+(game.turn()==='w'?'white':'black')+' piece to move.'
  el('hint').textContent=msg
  el('skip').hidden=!anim.current
@@ -86,17 +93,137 @@ function refresh(){
  el('invite').hidden=!link||!!state?.connected
  el('speaker').innerHTML=icon(sound.enabled?'sound':'mute')
  el('speaker').setAttribute('aria-pressed',String(sound.enabled))
- el('status').innerHTML=over?'Game over':icon(game.turn()==='w'?'white':'shield')+side(game.turn())+' to move'
+ const live=shown()
+ el('status').innerHTML=over?icon('flag')+'Game over':icon(live.turn()==='w'?'white':'shield')+side(live.turn())+' to move'+(live.inCheck()?' · Check!':'')
+ el('status').classList.toggle('check',!over&&live.inCheck())
  el('new').innerHTML=icon('flag')+(over?'Rematch':'New Game')
- const moves=game.history(),log=el('log')
- const entry=(i:number)=>moves[i]?'<span role="button" tabindex="0" data-ply="'+i+'" title="Replay '+moves[i]+'">'+moves[i]+'</span>':'<span></span>'
+ const moves=game.history(),log=el('log'),now=(review??moves.length)-1
+ const entry=(i:number)=>moves[i]?'<span role="button" tabindex="0" data-ply="'+i+'" title="Show and replay '+moves[i]+'"'+(i===now&&review!==undefined?' class="now" aria-current="step"':'')+'>'+moves[i]+'</span>':'<span></span>'
  log.innerHTML=''
  for(let i=0;i<moves.length;i+=2)log.insertAdjacentHTML('beforeend','<div><span>'+(i/2+1)+'</span>'+entry(i)+entry(i+1)+'</div>')
- log.scrollTop=log.scrollHeight
+ if(review===undefined)log.scrollTop=log.scrollHeight
+ else log.querySelector('.now')?.scrollIntoView({block:'nearest'})
+ // History stepper
+ const at=review??moves.length
+ for(const [id,off] of [['first',at===0],['prev',at===0],['next',review===undefined],['last',review===undefined]] as const)
+   el<HTMLButtonElement>('step-'+id).disabled=off
+ el('stepper').hidden=!moves.length
+ // Buttons that depend on the mode
+ const canUndo=!link&&moves.length>0&&!(cpu&&cpu.color==='w'&&moves.length===1)
+ el<HTMLButtonElement>('back').disabled=!canUndo
+ el('hintButton').hidden=!!link||!!over
+ el('drawButton').hidden=!!cpu||!!over
+ el('resignButton').hidden=!!over
+ tray(live)
+ store()
  hint()
+}
+const worth={p:1,n:3,b:3,r:5,q:9,k:0}
+// Captured pieces are the difference from a full army. Promotions can hide a lost pawn,
+// as on most chess sites.
+function tray(position:Chess){
+ const left={w:{p:0,n:0,b:0,r:0,q:0,k:0},b:{p:0,n:0,b:0,r:0,q:0,k:0}}
+ let balance=0
+ for(const p of position.board().flat())if(p){left[p.color][p.type]++;balance+=(p.color==='w'?1:-1)*worth[p.type]}
+ const full={p:8,n:2,b:2,r:2,q:1}
+ const row=(c:'w'|'b')=>{
+   const foe=left[other(c)]
+   const taken=(['q','r','b','n','p'] as const).flatMap(t=>Array(Math.max(0,full[t]-foe[t])).fill(figure(t))).join('')
+   const lead=c==='w'?balance:-balance
+   return '<div class="taken" title="Captured by '+side(c)+'">'+icon(c==='w'?'white':'shield')+'<span>'+(taken||'<em>—</em>')+'</span>'+(lead>0?'<b>+'+lead+'</b>':'')+'</div>'
+ }
+ el('tray').innerHTML=row('w')+row('b')
+}
+// Local and computer games survive a reload. Online games recover from the room server.
+function store(){
+ if(link)return
+ try{
+   if(!game.history().length&&!cpu)localStorage.removeItem('CHESS.game')
+   else localStorage.setItem('CHESS.game',JSON.stringify({moves:game.history(),over,cpu:cpu?{color:cpu.color,elo:cpu.elo}:null}))
+ }catch{}
+}
+function restore(){
+ try{
+   const saved=JSON.parse(localStorage.getItem('CHESS.game')??'null')
+   if(!saved||!Array.isArray(saved.moves))return
+   const g=new Chess()
+   for(const san of saved.moves)g.move(san)
+   game=g;over=typeof saved.over==='string'?saved.over:result(g);alerted=!!over
+   if(saved.cpu&&(saved.cpu.color==='w'||saved.cpu.color==='b'))cpu=new Computer(saved.cpu.color,Number(saved.cpu.elo)||0)
+   el('resume').hidden=false
+ }catch{try{localStorage.removeItem('CHESS.game')}catch{}}
+}
+function goto(n?:number){
+ const total=game.history().length
+ if(n!==undefined){n=Math.max(0,Math.min(total,n));if(n===total)n=undefined}
+ anim.skip();pointer.clear();selected=focus=undefined;marks=[]
+ review=n
+ if(n===undefined)reviewGame=undefined
+ else{
+   reviewGame=new Chess()
+   for(const san of game.history().slice(0,n))reviewGame.move(san)
+ }
+ refresh();paint()
+}
+function names(c:'w'|'b'){
+ if(cpu)return cpu.color===c?(cpu.elo?'Stockfish '+cpu.elo:'Computer'):'Player'
+ if(link)return link.state?.seat===c?'You':'Opponent'
+ return side(c)
+}
+function pgn(){
+ const g=new Chess()
+ for(const san of game.history())g.move(san)
+ const res=over.startsWith('White wins')?'1-0':over.startsWith('Black wins')?'0-1':over.startsWith('Draw')?'1/2-1/2':'*'
+ g.setHeader('Event','CHESS '+(link?'online game':cpu?'game against the computer':'local game'))
+ g.setHeader('Date',new Date().toISOString().slice(0,10).replaceAll('-','.'))
+ g.setHeader('White',names('w'));g.setHeader('Black',names('b'))
+ g.setHeader('Result',res)
+ if(over)g.setHeader('Termination',over)
+ const text=g.pgn()
+ return text.trimEnd().endsWith(res)?text:text+' '+res
+}
+function copyPgn(){
+ const text=pgn()
+ const fallback=()=>modal('PGN','<textarea id="pgnText" readonly rows="8" aria-label="Game in PGN format"></textarea>'+button('close','Done',true))
+ if(!navigator.clipboard){fallback();el<HTMLTextAreaElement>('pgnText').value=text;return}
+ navigator.clipboard.writeText(text).then(()=>{el('hint').textContent='PGN copied to the clipboard.'},()=>{fallback();el<HTMLTextAreaElement>('pgnText').value=text})
+}
+function savePgn(){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([pgn()],{type:'application/x-chess-pgn'}))
+ a.download='chess-'+new Date().toISOString().slice(0,10)+'.pgn'
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+async function showHint(){
+ if(link){modal('Hint','<p>Hints are available in local and computer games.</p>'+button('close','OK',true));return}
+ if(over||anim.current)return
+ if(review!==undefined)goto()
+ if(blocked()){el('hint').textContent='Wait for your turn to ask for a hint.';return}
+ const fen=game.fen(),serial=++hintSerial
+ el('hint').textContent='Looking for a good move…'
+ let lan:string|undefined=await advice(fen)
+ if(!lan){
+   // Stockfish is unavailable. Ask the built-in opponent instead.
+   const choice=await new Promise<Choice|null>(done=>{
+     const w=new Think()
+     w.onmessage=e=>{w.terminate();done(e.data)}
+     w.onerror=()=>{w.terminate();done(null)}
+     w.postMessage({moves:game.history(),budget:700})
+   })
+   lan=choice?choice.from+choice.to+(choice.promotion??''):undefined
+ }
+ if(serial!==hintSerial||game.fen()!==fen||!lan)return hint()
+ const from=lan.slice(0,2) as Square,to=lan.slice(2,4) as Square
+ let san=from+'–'+to
+ try{san=new Chess(fen).move({from,to,promotion:lan[4]}).san}catch{}
+ marks=[from,to]
+ hintText='Hint: '+cast[game.get(from)?.type??'p']+' '+san+' ('+from+' to '+to+')'
+ sound.play('chime');paint();hint()
 }
 function reset(){
  cpu?.cancel();cpu=undefined;pointer.clear();pending=undefined
+ review=reviewGame=undefined;marks=[];hintSerial++
  selected=focus=undefined;anim.skip();game=new Chess();over='';alerted=false;flip=false;round=0
 }
 function startLocal(opponent?:Computer){
@@ -120,6 +247,7 @@ function receive(s?:Snapshot){
      if(dialog.open&&!el('url'))dialog.close()
      for(const san of s.moves)game.move(san)
    }else{
+     if(s.moves.length>game.history().length){review=reviewGame=undefined;marks=[]}
      for(const san of s.moves.slice(game.history().length)){
        if(anim.replay)anim.skip()
        selected=undefined
@@ -141,8 +269,8 @@ function startOnline(){
  link=new Link(receive);link.connect();invite()
 }
 function makeMove(choice:Choice){
- if(over||anim.current||link&&blocked())return
- selected=undefined
+ if(over||anim.current||link&&blocked()||review!==undefined)return
+ selected=undefined;marks=[];hintSerial++
  if(link)link.send({type:'move',choice})
  else{
    const move=validMove(game,choice)
@@ -168,18 +296,28 @@ function select(sq?:Square){
 }
 function endGame(){
  const again=link?.state?.again
- const note=again?(again===link?.state?.seat?'Waiting for a rematch…':'Your opponent requests a rematch.'):''
- modal('Game Over','<h3 id="again">'+over+'</h3><p>'+note+'</p><div class="row">'+button('close','Review')+button('rematch','Rematch',true)+'</div>')
+ const note=again?(again===link?.state?.seat?'Waiting for your opponent to accept the rematch…':'Your opponent wants a rematch.'):''
+ const mine=cpu?other(cpu.color):link?.state?.seat
+ const title=over.startsWith('Draw')?'Draw':mine&&over.includes('wins')?(over.startsWith(side(mine))?'Victory':'Defeat'):over.includes('checkmate')?'Checkmate':'Game Over'
+ const moves=Math.ceil(game.history().length/2)
+ modal(title,'<h3 id="again">'+over+'</h3><p class="center">'+moves+' move'+(moves===1?'':'s')+' played'+(note?'<br>'+note:'')+'</p><div class="row">'+button('close','Review Board')+button('copyPgn','Copy PGN')+button('new','New Game')+button('rematch',again&&again===link?.state?.seat?'Waiting…':'Rematch',true)+'</div>')
 }
 function action(id:string){
  if(id.startsWith('promote')&&pending){dialog.close();makeMove({...pending,promotion:id.slice(-1)});pending=undefined;return}
  switch(id){
  case 'close':dialog.close();break
  case 'new':
-   modal('New Game',button('computer','Play Computer',true)+button('local','Two Players on This Device')+(location.protocol!=='file:'?button('online','Create Online Game'):'')+button('close','Cancel'));break
+   modal('New Game',(game.history().length&&!over?'<p class="center">The current game will end.</p>':'')+button('computer','Play Computer',true)+button('local','Two Players on This Device')+(location.protocol!=='file:'?button('online','Create Online Game'):'')+button('close','Cancel'));break
  case 'home':
    home=true;document.body.classList.add('title');pointer.clear();break
- case 'resume':enter();refresh();break
+ case 'resume':enter();changeView();refresh();break
+ case 'hint':void showHint();break
+ case 'copyPgn':copyPgn();break
+ case 'savePgn':savePgn();break
+ case 'first':goto(0);break
+ case 'prev':goto((review??game.history().length)-1);break
+ case 'next':if(review!==undefined)goto(review+1);break
+ case 'last':goto();break
  case 'settings':settings(sound,view,speed);break
  case 'computer':computerSetup();break
  case 'solo':startLocal(new Computer(el<HTMLSelectElement>('army').value as 'w'|'b',preferences.elo));break
@@ -193,10 +331,11 @@ function action(id:string){
  }
  case 'undo':
    if(link){modal('Online Game','<p>Undo is available in local games.</p>'+button('close','OK'));break}
-   anim.skip();cpu?.cancel()
-   if(cpu&&game.history().length===1&&cpu.color==='w')break
+   if(review!==undefined)goto()
+   anim.skip();cpu?.cancel();marks=[];hintSerial++
+   if(!game.history().length||cpu&&game.history().length===1&&cpu.color==='w')break
    game.undo();if(cpu&&game.turn()===cpu.color)game.undo()
-   selected=focus=undefined;over='';alerted=false;refresh();break
+   selected=focus=undefined;over='';alerted=false;sound.play('step');refresh();break
  case 'resign':case 'draw':{
    if(over){endGame();break}
    if(link&&(!link.state?.connected||link.issue)){invite();break}
@@ -232,7 +371,10 @@ function action(id:string){
  case 'crt':document.body.classList.toggle('crt');break
  case 'theater':theater(art,sound);break
  case 'about':modal('About CHESS','<img style="margin:auto;filter:invert(1)" src="/crest.png" alt=""><h3>CHESS</h3><p>An original game of medieval chess. Visit the Battle Theater to see all 36 encounters, including exhibition duels against kings.</p><small>Stockfish 18 Lite · GPLv3 · <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Engine source</a></small>'+button('theater','Battle Theater')+button('close','OK'));break
- case 'help':modal('How to Play','<p>Take turns on one device, play the computer or invite a friend. White moves first.</p><p>Drag a piece or select it and then a marked square. Click any move in the history to replay it. Try e2–e4, d7–d5, then e4 takes d5 to see a battle.</p><p>Use arrow keys and Enter to move. Escape clears a selection. Space skips an animation. Tap V to cycle views or hold V to see the other side.</p><p>Checkmate wins. Repetition and the fifty-move rule trigger automatic draws. Use Game to offer a draw or resign.</p>'+button('close','OK',true));break
+ case 'help':{
+   const keys=[['Click / drag','Move a piece'],['Arrows + Enter','Move with the keyboard'],['Esc','Clear selection or leave review'],['Space','Skip the animation'],['V','Cycle views · hold to peek'],['H','Show a hint'],['U','Undo'],['[ ]','Step through moves'],['Home / End','First move / back to the game'],['?','This help']]
+   modal('How to Play','<p>Play the computer, take turns on one device or invite a friend online. White moves first. Every capture becomes a battle.</p><p>Try e2–e4, d7–d5, then e4 takes d5 to see one.</p><table class="keys">'+keys.map(([k,v])=>'<tr><td><kbd>'+k+'</kbd></td><td>'+v+'</td></tr>').join('')+'</table><p>Click a move in the history to see that position and replay it. Your game is saved in this browser, so you can close the tab and resume later.</p>'+button('close','OK',true));break
+ }
  }
 }
 document.addEventListener('pointerdown',()=>sound.unlock())
@@ -245,8 +387,9 @@ document.addEventListener('click',e=>{
 function replay(ply:number){
  const move=game.history({verbose:true})[ply]
  if(!move)return
- if(anim.speed===0){el('hint').textContent='Turn on animation speed to replay moves.';return}
- selected=focus=undefined;anim.skip();animate(move);anim.replay=true;hint()
+ goto(ply+1)
+ if(anim.speed===0)return
+ animate(move);anim.replay=true;hint()
 }
 el('log').onclick=e=>{
  const ply=(e.target as HTMLElement).dataset.ply
@@ -285,7 +428,13 @@ document.addEventListener('keydown',e=>{
    return
  }
  if((e.target as HTMLElement).dataset?.ply&&e.key==='Enter'){replay(Number((e.target as HTMLElement).dataset.ply));return}
- if(e.key==='Escape'){pointer.clear();selected=focus=undefined;hint();closeMenus();return}
+ if(e.key==='Escape'){
+   if(review!==undefined&&!selected){goto();return}
+   pointer.clear();selected=focus=undefined;hint();closeMenus();return
+ }
+ const typing=e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement||e.target instanceof HTMLTextAreaElement
+ const shortcuts:Record<string,string>={u:'undo',U:'undo',h:'hint',H:'hint','?':'help','[':'prev',']':'next',Home:'first',End:'last'}
+ if(!typing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&shortcuts[e.key]){e.preventDefault();action(shortcuts[e.key]);return}
  if(e.target instanceof HTMLSelectElement||e.target instanceof HTMLButtonElement&&!anim.current)return
  if(e.code==='Space'){e.preventDefault();action('skip');return}
  if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter'].includes(e.key))return
@@ -299,6 +448,7 @@ document.addEventListener('keydown',e=>{
 })
 speed.onchange=()=>{preferences.speed=speed.value;save();anim.speed=Number(speed.value);if(!anim.speed)action('skip');speed.blur()}
 speed.value=preferences.speed;anim.speed=Number(speed.value)
+if(location.protocol==='file:'||!location.hash)restore()
 view.value=preferences.view;changeView()
 sound.volume=preferences.volume;sound.enabled=preferences.enabled
 document.body.classList.toggle('crt',preferences.crt)
@@ -310,7 +460,7 @@ function render(time:number){
  anim.advance(Math.min(140,time-last));last=time
  if(cpu&&!over&&cpu.color===game.turn()&&!dialog.open){
    cpu.think(game)
-   if(!anim.current){
+   if(!anim.current&&review===undefined){
      const choice=cpu.take()
      if(choice)makeMove(choice)
    }

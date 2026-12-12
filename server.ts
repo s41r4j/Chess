@@ -45,9 +45,32 @@ class Room {
  }
 }
 const rooms=new Map<string,Room>()
+// Empty rooms last a day once a guest has joined. A room nobody joined lasts 15 minutes,
+// so opening and abandoning rooms cannot fill the server for a whole day.
 setInterval(()=>{
- for(const [id,r] of rooms)if(!r.players.w.socket&&!r.players.b.socket&&Date.now()-r.updated>86400000)rooms.delete(id)
+ const now=Date.now()
+ for(const [id,r] of rooms){
+   if(r.players.w.socket||r.players.b.socket)continue
+   if(now-r.updated>(r.players.b.claimed?86400000:900000))rooms.delete(id)
+ }
+ for(const [ip,times] of created){
+   const recent=times.filter(t=>now-t<600000)
+   if(recent.length)created.set(ip,recent);else created.delete(ip)
+ }
 },60000).unref()
+// Each address may create a limited number of rooms in ten minutes. Behind a reverse proxy,
+// set TRUST_PROXY=1 so the client address comes from X-Forwarded-For.
+const created=new Map<string,number[]>()
+function address(req:import('node:http').IncomingMessage){
+ const forwarded=process.env.TRUST_PROXY&&String(req.headers['x-forwarded-for']??'').split(',')[0].trim()
+ return forwarded||req.socket.remoteAddress||'unknown'
+}
+function allowCreate(ip:string){
+ const now=Date.now(),times=(created.get(ip)??[]).filter(t=>now-t<600000)
+ if(times.length>=20)return false
+ times.push(now);created.set(ip,times)
+ return true
+}
 const mime:Record<string,string>={wasm:'application/wasm',html:'text/html',js:'text/javascript',css:'text/css',json:'application/json',png:'image/png',woff2:'font/woff2',woff:'font/woff',txt:'text/plain'}
 export const server=createServer()
 const dev=process.argv.includes('--dev')?await (await import('vite')).createServer({server:{middlewareMode:true,hmr:false}}):null
@@ -69,14 +92,14 @@ server.on('upgrade',(req,socket,head)=>{
  const {origin,host}=req.headers
  const allowed=origin&&([`https://${host}`,`http://${host}`,process.env.CHESS_ORIGIN].includes(origin))
  if(req.url!=='/play'||!allowed)return socket.destroy()
- wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws))
+ wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,address(req)))
 })
 const waiting=new Set<WebSocket>()
 setInterval(()=>{for(const ws of wss.clients){
  if(waiting.has(ws))ws.terminate()
  else{waiting.add(ws);ws.ping()}
 }},20000).unref()
-wss.on('connection',ws=>{
+wss.on('connection',(ws:WebSocket,ip:string)=>{
  let room:Room|undefined
  ws.on('pong',()=>waiting.delete(ws))
  ws.on('error',()=>ws.terminate())
@@ -85,7 +108,8 @@ wss.on('connection',ws=>{
      const msg=JSON.parse(raw.toString())
      if(!room){
        if(msg.type==='create'){
-         if(rooms.size>=2000)return ws.close(4001,'Room limit reached')
+         if(rooms.size>=2000)return ws.close(4001,'The server is busy. Try again later.')
+         if(!allowCreate(ip))return ws.close(4001,'Too many new rooms. Wait a few minutes and try again.')
          room=new Room(key());rooms.set(room.id,room)
        }else if(msg.type==='join'){
          room=rooms.get(msg.id)

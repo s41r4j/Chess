@@ -8,7 +8,8 @@ button,select{cursor:pointer;background:black;border:1px solid white;padding:.26
 button{display:inline-flex;align-items:center;justify-content:center;gap:.45em}
 button:is(:hover,:active,.active),.primary{background:white;color:black}
 button.primary:hover{box-shadow:inset 0 0 0 3px black}
-button:disabled{opacity:.55;cursor:default}
+button:disabled{opacity:.4;cursor:default}
+button:disabled:hover{background:black;color:white}
 :focus-visible{outline:2px dashed white;outline-offset:3px}
 [hidden],.title :is(main,#homeButton,#menus,#mode,#gear),body:not(.title) #home{display:none!important}
 nav,#menus,header,footer,.row{display:flex;align-items:center}
@@ -62,7 +63,24 @@ h2{font-size:1em;font-weight:400;margin:0;padding:.28em;color:black;background:w
 #log:empty:after{content:'No moves yet';display:block;position:absolute;top:50%;width:100%;transform:translateY(-50%)}
 #log span[data-ply]{cursor:pointer}
 #log span[data-ply]:is(:hover,:focus){background:white;color:black}
-.buttons{display:grid;gap:.4em}
+.buttons{display:grid;gap:.4em;grid-template-columns:1fr 1fr}
+.buttons .wide{grid-column:1/-1}
+#status.check{animation:alarm .5s steps(1) 4}
+@keyframes alarm{50%{background:white;color:black}}
+#tray{display:grid;gap:.15em;font-size:.82em}
+.taken{display:flex;align-items:center;gap:.35em;min-height:1.15em}
+.taken>span{display:flex;flex-wrap:wrap;gap:1px;align-items:center;flex:1;min-width:0}
+.taken em{font-style:normal;opacity:.45}
+.taken b{font-weight:normal;margin-left:auto}
+.figure{width:.68em;height:.68em}
+#log span.now{background:white;color:black}
+#stepper{display:flex;gap:4px;padding-top:6px;border-top:1px solid}
+#stepper button{flex:1;padding:.15em 0}
+.center{text-align:center}
+table.keys{border-collapse:collapse;width:100%;font-size:.92em}
+table.keys td{padding:.12em .3em;border-bottom:1px solid #fff4;vertical-align:top}
+table.keys td:first-child{white-space:nowrap;text-align:right;width:45%}
+textarea{width:100%;background:black;color:white;border:1px solid;font:18px/1.2 'VT323',monospace;resize:vertical}
 footer{border-top:1px solid;min-height:46px;padding:0 2vw;gap:1em;font-size:23px}
 #hint{overflow-wrap:anywhere}
 footer label{white-space:nowrap}
@@ -109,7 +127,8 @@ body.boardOnly aside{display:none}
  #brand,kbd{display:none}
  #status{grid-column:1;font-size:22px}
  .buttons{gap:8px;grid-column:1;align-self:start}
- #record{grid-column:2;grid-row:1/5;min-height:155px}#log{height:90px}
+ #record{grid-column:2;grid-row:1/8;min-height:155px}#log{height:90px}
+ #tray{grid-column:1;font-size:18px}
  #invite{grid-column:1}#camera{grid-column:1}
  footer{height:auto;min-height:48px;padding:5px 10px;gap:6px;font-size:19px}
  .content{font-size:21px;padding:14px}

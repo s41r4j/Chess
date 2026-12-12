@@ -28,7 +28,7 @@ function lastMove(game:Chess){
  if(cached?.game!==game||cached.fen!==fen)cached={game,fen,last:game.history({verbose:true}).at(-1)}
  return cached.last
 }
-export function board(ctx:Ctx,art:Art,game:Chess,anim:Timeline,tick:number,flip:boolean,sel:Square|undefined,focus:Square|undefined,play:(cue:Cue)=>void,drag?:Drag,camera=perspective){
+export function board(ctx:Ctx,art:Art,game:Chess,anim:Timeline,tick:number,flip:boolean,sel:Square|undefined,focus:Square|undefined,play:(cue:Cue)=>void,drag?:Drag,camera=perspective,marks:Square[]=[]){
  const {point,depth,across,top}=camera
  const current=anim.current,f=anim.frame
  const finale=current?.mate&&f>=current.end
@@ -105,6 +105,11 @@ export function board(ctx:Ctx,art:Art,game:Chess,anim:Timeline,tick:number,flip:
    let {col,row,x}=at(option.to),y=depth(row+.5)
    if(option.captured)outline(ctx,col,row,4,camera)
    else for(const n of [7,5,3])for(let i=-n;i<=n;i++)line(ctx,x-n+Math.abs(i),y+i,x+n-Math.abs(i),y+i,n===5)
+ }
+ // A suggested move gets a double frame on its start and end squares.
+ if(!current)for(const sq of marks){
+   const {col,row}=at(sq)
+   for(const k of [2,6])outline(ctx,col,row,k,camera)
  }
  if(drag&&!current){
    const piece=game.get(drag.source)

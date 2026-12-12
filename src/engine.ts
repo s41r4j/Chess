@@ -18,33 +18,40 @@ type Line={move:string,score:number}
 class Engine{
  private engine?:Worker
  private pending?:()=>void
- private failed=false
+ private failures=0
  cancel(){
    this.pending?.()
    this.engine?.terminate()
    this.engine=undefined
  }
  search(position:string,elo=0):Promise<Line[]>{
-   if(this.failed)return Promise.resolve([])
+   // Two consecutive failures switch to the built-in opponent for this session.
+   if(this.failures>=2)return Promise.resolve([])
    if(this.pending)this.cancel()
    return new Promise(resolve=>{
      const lines:Line[]=[]
      const finish=(answer:Line[])=>{
        clearTimeout(timer)
        this.pending=undefined
+       if(answer.length)this.failures=0
        resolve(answer)
      }
-     const fail=()=>{this.failed=true;this.cancel()}
-     const timer=setTimeout(fail,9000)
+     const fail=()=>{this.failures++;this.cancel()}
+     const fresh=!this.engine
+     // The first search also downloads and compiles the WebAssembly engine.
+     const timer=setTimeout(fail,fresh?25000:9000)
      this.pending=()=>finish([])
      try{
-       const fresh=!this.engine
        const w=this.engine??=worker()
        w.onerror=fail
        w.onmessage=({data})=>{
          if(typeof data!=='string')return
          const info=data.match(/multipv (\d+) score (cp|mate) (-?\d+) .*?pv (\w+)/)
-         if(info)lines[+info[1]-1]={move:info[4],score:info[2]==='cp'?+info[3]:Math.sign(+info[3])*100000}
+         // Bound lines are partial results from an interrupted iteration.
+         if(info&&!/ (upper|lower)bound /.test(data)){
+           const n=+info[3]
+           lines[+info[1]-1]={move:info[4],score:info[2]==='cp'?n:n>0?100000-n:-100000-n}
+         }
          if(data.startsWith('bestmove ')){
            const best=data.split(' ')[1]
            finish(elo?[{move:best,score:0}]:lines)
@@ -62,6 +69,11 @@ class Engine{
  }
 }
 export const rival=new Engine(),judge=new Engine()
+// Full-strength suggestion for the side to move. Shares the judge's worker.
+export async function advice(fen:string){
+ const [best]=await judge.search('fen '+fen)
+ return best?.move
+}
 export async function outstanding(move:Move){
  const [best,second]=await judge.search('fen '+move.before)
  return !!best&&!!second&&best.move===move.lan&&best.score-second.score>=150

@@ -35,16 +35,26 @@
   <aside>
    <div id="brand"><img src="/crest.png" alt=""></div>
    <div id="status" aria-live="polite"></div>
+   <div id="tray" aria-label="Captured pieces"></div>
    <button id="invite" data-action="invite" hidden>Invite Player…</button>
    <div id="camera"><label for="view">View <kbd>V</kbd></label><select id="view"><option value="own">Your side</option><option value="other">Opponent</option><option value="top">Top down</option><option value="reverse">Top reversed</option></select></div>
    <section id="record">
     <h2>Move History</h2>
     <div class="columns"><span>#</span><span>White</span><span>Black</span></div>
     <div id="log" tabindex="0"></div>
+    <div id="stepper" hidden>
+     <button data-action="first" id="step-first" data-icon="first" aria-label="First position" title="First position [Home]"></button>
+     <button data-action="prev" id="step-prev" data-icon="prev" aria-label="Previous move" title="Previous move [ [ ]"></button>
+     <button data-action="next" id="step-next" data-icon="next" aria-label="Next move" title="Next move [ ] ]"></button>
+     <button data-action="last" id="step-last" data-icon="last" aria-label="Back to the game" title="Back to the game [End]"></button>
+    </div>
    </section>
    <div class="buttons">
-    <button data-action="undo" id="back">Undo Move</button>
-    <button data-action="new" id="new" data-icon="flag">New Game</button>
+    <button data-action="undo" id="back" title="Undo [U]">Undo</button>
+    <button data-action="hint" id="hintButton" title="Hint [H]">Hint</button>
+    <button data-action="draw" id="drawButton">Draw…</button>
+    <button data-action="resign" id="resignButton">Resign…</button>
+    <button data-action="new" id="new" data-icon="flag" class="wide">New Game</button>
    </div>
   </aside>
  </section>

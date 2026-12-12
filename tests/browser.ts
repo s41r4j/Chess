@@ -7,7 +7,13 @@ import {duration,scores} from '../src/duels.ts'
 process.env.PORT??='4183'
 const {server}=await import('../server.ts')
 const base='http://127.0.0.1:'+process.env.PORT
-const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage']})
+import {existsSync} from 'node:fs'
+// CHROMIUM_PATH overrides the browser. Otherwise use the first one installed on this machine.
+const executablePath=process.env.CHROMIUM_PATH??['/usr/bin/chromium','/usr/bin/chromium-browser','/usr/bin/google-chrome',
+ '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/Applications/Chromium.app/Contents/MacOS/Chromium',
+ 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync)
+if(!executablePath)throw Error('No Chromium found. Set CHROMIUM_PATH to a Chrome or Chromium executable.')
+const browser=await chromium.launch({executablePath,args:['--no-sandbox','--disable-dev-shm-usage']})
 const errors:string[]=[]
 async function open(url=base,width=1366,height=850){
  const p=await browser.newPage({viewport:{width,height}})
