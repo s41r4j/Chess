@@ -2,56 +2,35 @@ import {createServer} from 'node:http'
 import {randomBytes} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {WebSocketServer,WebSocket} from 'ws'
-import {Chess,type Color} from 'chess.js'
-import {other,result,side,validMove,type Action,type Snapshot} from './src/rules.ts'
+import type {Color} from 'chess.js'
+import {Match,GRACE,type TimeControl} from './src/match.ts'
 
 const key=()=>randomBytes(18).toString('base64url')
-type Player={claimed?:boolean,token:string,socket?:WebSocket}
+// A room is a Match plus the sockets of whoever holds each seat's token.
 class Room {
- game=new Chess()
- players:Record<Color,Player>={w:{token:key()},b:{token:key()}}
- over=''
- round=1
- offer:Color|null=null
- again:Color|null=null
+ match:Match
+ sockets=new Map<string,WebSocket>()
  updated=Date.now()
- constructor(public id:string){}
+ constructor(public id:string,time?:TimeControl){this.match=new Match(id,key,time)}
+ socketOf(c:Color){return this.sockets.get(this.match.tokens[c])}
  sync(){
    this.updated=Date.now()
-   for(const seat of ['w','b'] as const){
-     const {token,socket}=this.players[seat]
-     const state:Snapshot={seat,token,id:this.id,round:this.round,connected:!!this.players[other(seat)].socket,
-       moves:this.game.history(),over:this.over,offer:this.offer,again:this.again}
-     socket?.send(JSON.stringify(state))
-   }
- }
- play(c:Color,action:Action){
-   if(!this.players[other(c)].socket)return
-   if(this.over){
-     if(action.type==='rematch'){
-       if(this.again===other(c)){
-         this.players={w:this.players.b,b:this.players.w}
-         this.game=new Chess();this.over='';this.round++;this.again=this.offer=null
-       }else this.again=c
-     }
-   }else if(action.type==='move'&&this.game.turn()===c){
-     const move=validMove(this.game,action.choice)
-     if(move){this.over=result(this.game);if(this.offer!==c)this.offer=null}
-   }else if(action.type==='resign')this.over=side(other(c))+' wins by resignation'
-   else if(action.type==='draw'){
-     if(this.offer===other(c))this.over='Draw by agreement'
-     else this.offer=c
-   }else if(action.type==='decline')this.offer=null
+   for(const seat of ['w','b'] as const)this.socketOf(seat)?.send(JSON.stringify(this.match.snapshot(seat)))
  }
 }
+function timeControl(t:any):TimeControl|undefined{
+ const base=Number(t?.base),inc=Number(t?.inc)
+ if(!(base>=60_000&&base<=3*3600_000&&inc>=0&&inc<=60_000))return
+ return {base,inc}
+}
 const rooms=new Map<string,Room>()
-// Empty rooms last a day once a guest has joined. A room nobody joined lasts 15 minutes,
+// Empty rooms last a day once a guest has joined. A room nobody joined lasts 10 minutes,
 // so opening and abandoning rooms cannot fill the server for a whole day.
 setInterval(()=>{
  const now=Date.now()
  for(const [id,r] of rooms){
-   if(r.players.w.socket||r.players.b.socket)continue
-   if(now-r.updated>(r.players.b.claimed?86400000:900000))rooms.delete(id)
+   if(r.sockets.size)continue
+   if(now-r.updated>(r.match.claimed.b?86400000:GRACE))rooms.delete(id)
  }
  for(const [ip,times] of created){
    const recent=times.filter(t=>now-t<600000)
@@ -71,12 +50,14 @@ function allowCreate(ip:string){
  times.push(now);created.set(ip,times)
  return true
 }
-const mime:Record<string,string>={wasm:'application/wasm',html:'text/html',js:'text/javascript',css:'text/css',json:'application/json',png:'image/png',woff2:'font/woff2',woff:'font/woff',txt:'text/plain'}
+const mime:Record<string,string>={webmanifest:'application/manifest+json',wasm:'application/wasm',html:'text/html',js:'text/javascript',css:'text/css',json:'application/json',png:'image/png',woff2:'font/woff2',woff:'font/woff',txt:'text/plain'}
 export const server=createServer()
 const dev=process.argv.includes('--dev')?await (await import('vite')).createServer({server:{middlewareMode:true,hmr:false}}):null
 server.on('request',async(req,res)=>{
- if(dev)return dev.middlewares(req,res)
  const path=req.url?.split('?')[0]||'/'
+ // Lets the page know it can use this server's rooms instead of peer-to-peer.
+ if(path==='/play/health'){res.setHeader('content-type','text/plain');res.end('chess-rooms');return}
+ if(dev)return dev.middlewares(req,res)
  const file=path==='/'?'/index.html':path
  if(/^\/(assets\/)?[\w.-]+$/.test(file)&&mime[file.split('.').pop()!]){
    try{const data=await readFile('dist'+file)
@@ -100,7 +81,7 @@ setInterval(()=>{for(const ws of wss.clients){
  else{waiting.add(ws);ws.ping()}
 }},20000).unref()
 wss.on('connection',(ws:WebSocket,ip:string)=>{
- let room:Room|undefined
+ let room:Room|undefined,token=''
  ws.on('pong',()=>waiting.delete(ws))
  ws.on('error',()=>ws.terminate())
  ws.on('message',raw=>{
@@ -110,30 +91,36 @@ wss.on('connection',(ws:WebSocket,ip:string)=>{
        if(msg.type==='create'){
          if(rooms.size>=2000)return ws.close(4001,'The server is busy. Try again later.')
          if(!allowCreate(ip))return ws.close(4001,'Too many new rooms. Wait a few minutes and try again.')
-         room=new Room(key());rooms.set(room.id,room)
+         room=new Room(key(),timeControl(msg.time));rooms.set(room.id,room)
        }else if(msg.type==='join'){
          room=rooms.get(msg.id)
          if(!room)return ws.close(4001,'Room expired or unavailable')
        }else return ws.close(4001,'Invalid request')
-       const {w,b}=room.players
-       const player=msg.type==='create'||msg.token===w.token?w:b
-       if(player===b&&b.token!==msg.token&&(b.socket||b.claimed))return ws.close(4001,'Both seats are taken')
-       player.claimed=true
-       player.socket?.close(4001,'Seat resumed in another window')
-       player.socket=ws
+       const match=room.match
+       const seat=msg.type==='create'?'w':match.seat(typeof msg.token==='string'?msg.token:undefined)
+       if(!seat){room=undefined;return ws.close(4001,'Both seats are taken')}
+       token=match.tokens[seat]
+       room.sockets.get(token)?.close(4001,'Seat resumed in another window')
+       room.sockets.set(token,ws)
+       match.arrive(seat)
      }else{
-       const seat=room.players.w.socket===ws?'w':'b'
-       if(room.players[seat].socket!==ws)return
-       room.play(seat,msg)
+       if(room.sockets.get(token)!==ws)return
+       const seat=room.match.seatOf(token)
+       if(!seat||!room.match.play(seat,msg))return
      }
      room.sync()
    }catch{ws.close(4001,'Invalid request')}
  })
  ws.on('close',()=>{
    waiting.delete(ws)
-   if(!room)return
-   for(const p of Object.values(room.players))if(p.socket===ws){delete p.socket;room.sync()}
+   if(!room||room.sockets.get(token)!==ws)return
+   room.sockets.delete(token)
+   const seat=room.match.seatOf(token)
+   if(seat)room.match.leave(seat)
+   room.sync()
  })
 })
+// Clocks and abandoned seats are checked every second.
+setInterval(()=>{for(const r of rooms.values())if(r.match.tick())r.sync()},1000).unref()
 const port=Number(process.env.PORT||4173)
 server.listen(port,process.env.HOST||'127.0.0.1',()=>console.log('CHESS on port '+port))

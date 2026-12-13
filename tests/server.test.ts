@@ -28,14 +28,15 @@ test('creator plays White, guest claims Black, server validates moves',async()=>
  assert.equal(host.state.seat,'w')
  const guest=await send({type:'join',id:host.state.id},true)
  assert.equal(guest.state.seat,'b')
- const next=new Promise<any>(done=>host.ws.once('message',raw=>done(JSON.parse(raw.toString()))))
- host.ws.send(JSON.stringify({type:'move',choice:{from:'e2',to:'e5'}}))
- host.ws.send(JSON.stringify({type:'move',choice:{from:'e2',to:'e4'}}))
- // The illegal move still syncs, but leaves history unchanged.
- assert.deepEqual((await next).moves,[])
- const third=await send({type:'join',id:host.state.id})
- assert.equal(third.reason,'Both seats are taken')
- host.ws.close();guest.ws.close()
+ try{
+   const next=new Promise<any>(done=>host.ws.on('message',raw=>{const m=JSON.parse(raw.toString());if(m.moves.length)done(m)}))
+   host.ws.send(JSON.stringify({type:'move',choice:{from:'e2',to:'e5'}}))
+   host.ws.send(JSON.stringify({type:'move',choice:{from:'e2',to:'e4'}}))
+   // The illegal move is ignored; the legal one is applied and sent to both players.
+   assert.deepEqual((await next).moves,['e4'])
+   const third=await send({type:'join',id:host.state.id})
+   assert.equal(third.reason,'Both seats are taken')
+ }finally{host.ws.close();guest.ws.close()}
 })
 test('limits room creation from one address',async()=>{
  const replies=[]

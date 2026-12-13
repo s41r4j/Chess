@@ -2,7 +2,7 @@
 
 Open **CHESS.html** in a browser to play on one device, challenge the computer or use the Battle Theater. No installation is needed.
 
-Choose **Start Game** and pick Play Computer, Two Players on This Device or Create Online Game. Online rooms are available when the game is served over HTTP or HTTPS. The crown returns to the main menu. Resume continues the current session.
+Choose **Start Game**, pick a clock if you want one, then Play Computer, Two Players on This Device or Create Online Game. Online play needs the game to be opened from a website (see below). The crown returns to the main menu. Resume continues the current session.
 
 - **Camera** — Tap V to cycle your side, opponent, overhead and reversed overhead. Hold V for a temporary peek across the board. The View selector and Settings offer the same presets. In a shared game White is the default near side.
 - **Play** — Drag a piece or select it and then a marked square. For an immediate battle, play e2–e4, d7–d5, e4 takes d5. Arrow keys and Enter also work. Escape clears a selection.
@@ -14,42 +14,45 @@ Choose **Start Game** and pick Play Computer, Two Players on This Device or Crea
 
 [Start screen](docs/title.png) · [Perspective](docs/game.png) · [Overhead](docs/top.png) · [Highlight](docs/great.png) · [Checkmate](docs/mate.png)
 
-## Play from a second computer over SSH
+## Publish on GitHub Pages (recommended)
 
-If the project is already installed in the server account’s Battle Chess directory, run the following command on your own computer. Replace user@server with your SSH destination. This starts one server on demand.
+The game is a static site, so GitHub Pages hosts it for free, online play included.
 
-```sh
-ssh -t -o BatchMode=yes -o ExitOnForwardFailure=yes -L 127.0.0.1:4173:127.0.0.1:4173 user@server "cd 'Battle Chess' && npm start"
-```
+1. Create a GitHub repository and push this project to its `main` or `master` branch.
+2. In the repository, open **Settings → Pages** and set **Source** to **GitHub Actions**.
+3. The included workflow (.github/workflows/pages.yml) tests, builds and publishes on every push. The address appears under Settings → Pages, for example `https://<user>.github.io/<repo>/`.
 
-Open [CHESS](http://127.0.0.1:4173/) while the terminal stays open. Ctrl+C ends the server and its rooms. A second player needs their own route to the same server. If they already have SSH access, they can use `ssh -N -o BatchMode=yes -L 127.0.0.1:4173:127.0.0.1:4173 user@server` before opening the invitation.
+**Vercel** works the same way: import the repository and keep the settings from vercel.json (build `npm run build`, output `dist`).
 
-## Network games
+## Online play
 
-Use Node 22.12 or later and npm. From this directory run the following commands.
+Choose **Start Game**, pick a clock, then **Create Online Game** and send the invitation link to one friend.
+
+- **Peer to peer.** On GitHub Pages, Vercel or any static host, the two browsers connect directly over WebRTC. The free PeerJS service only introduces them; moves travel between the browsers. The creator's browser hosts the game and checks every move, so **the creator's tab must stay open** until the game ends.
+- **Ten-minute windows.** An invitation expires if nobody joins within 10 minutes. If a player drops during a game, the board shows a countdown; returning within 10 minutes resumes the game (reload or reopen the same link in the same tab), otherwise the absent player forfeits. Clocks pause while a player is away.
+- **Seats.** The creator plays White and the first guest Black. A third visitor is turned away. Rematches swap colors.
+- **Limits.** A few strict networks (some offices, schools and mobile carriers) block direct connections. If the friend cannot connect, try another network or use the room server below.
+
+### Room server (optional)
+
+The included Node server relays games instead, which works on every network. When the page is served by it, the game uses it automatically.
 
 ```sh
 npm ci
 npm run build
-npm start
+npm start            # http://127.0.0.1:4173
 ```
 
-Open [the local server](http://127.0.0.1:4173). Select **Start Game → Create Online Game** and copy the invitation. Test the link in a separate browser profile. A localhost URL works on the host computer only.
+For two devices on a trusted LAN, run `HOST=0.0.0.0 npm start`. For internet play, run the Node process on a host with long-lived processes (not GitHub Pages or Vercel), terminate TLS at a reverse proxy and forward WebSocket upgrades for `/play` with the original Host header. Set `TRUST_PROXY=1` behind a proxy. To use it from a static frontend, build that frontend with `VITE_ROOM_URL=wss://your-server/play` and start the server with `CHESS_ORIGIN=https://your-frontend`. Rooms live in memory: use one instance, and note that restarts end games. Each address can create 20 rooms per 10 minutes.
 
-For two devices on a trusted LAN, run `HOST=0.0.0.0 npm start` and open the server through its LAN address on port 4173 before creating the invitation. For internet play, host the Node process at a reachable HTTPS address and proxy WebSocket upgrades for `/play` with the original Host header. Use a single Node process. The default route downloads the engine on demand. The same server also serves the entire game at /CHESS.html, including a local engine copy. Opening CHESS.html from disk supports offline play only.
+## Install as an app
 
-The creator plays White. The first guest claims Black. Each tab stores a private seat key in session storage. Reload that tab to recover the seat while the server is running. Keep the invitation private. No accounts or database are used. Empty rooms expire after 24 hours, or after 15 minutes if no guest ever joined. Each address can create 20 rooms per 10 minutes. Behind a reverse proxy, set TRUST_PROXY=1 so the limit uses the X-Forwarded-For address. Server restarts erase rooms. Both players must agree to a rematch, which swaps colors.
-
-## Hosting
-
-The default deployment uses one long-running Node process with the frontend and /play on the same origin. The hostname comes from the browser, so links work with the final domain without code changes. Terminate TLS at the reverse proxy and forward the original Host and WebSocket upgrade headers. Keep the Node port on loopback when proxying on the same host.
-
-For a separate static host such as Vercel, vercel.json builds the Vite frontend into dist. Set VITE_ROOM_URL on the frontend build to the full secure socket URL, for example `wss://rooms.example.org/play`. Run the same Node server on a persistent host with CHESS_ORIGIN set to the exact frontend origin, for example `CHESS_ORIGIN=https://chess.example.org npm start`. Omit a trailing slash. Deploy dist or just serve the generated CHESS.html as index.html. Use the same frontend build for both players. The WebSocket endpoint still requires the room process. Keep a single instance for in-memory rooms.
+Served over HTTPS, the game can be installed from the browser (Add to Home Screen, or the install icon in the address bar) and keeps working offline for computer and local games.
 
 ## Development
 
-- `npm run dev` starts Vite and the room server together.
-- `npm run art` rebuilds the character reference, board, crest and [matchup matrix](docs/matrix.md).
+- `npm run dev` starts Vite and the room server together. `npx vite preview` serves the build as a static site, which tests peer-to-peer play.
+- `npm run art` rebuilds the character reference, board, crest, app icons and [matchup matrix](docs/matrix.md).
 - `npm run preview -- strike 3 1 preview.png pnk` draws a contact sheet of poses for art review.
 - `npm test` checks rules, geometry, animation isolation, script uniqueness, atlas pixels and the room server's seats, origin check and creation limit.
 - `npm run build` type-checks, bundles the server's web client into dist and assembles the single-file edition.

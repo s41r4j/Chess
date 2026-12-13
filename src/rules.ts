@@ -22,5 +22,7 @@ export function validMove(game:Chess,choice:Choice){
 export type Action={type:'move',choice:Choice}|{type:'draw'|'resign'|'rematch'|'decline'}
 export type Snapshot={
  moves:string[],seat:Color,connected:boolean,over:string,offer:Color|null,
- again:Color|null,round:number,id:string,token:string
+ again:Color|null,round:number,id:string,token:string,
+ clock?:{w:number,b:number,turn:Color|null,base:number,inc:number},
+ away?:number,waiting?:number // ms the opponent has been gone; ms an unanswered invitation has waited
 }

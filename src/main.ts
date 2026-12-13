@@ -11,7 +11,9 @@ import {advice,outstanding} from './engine'
 import Think from './think.worker?worker&inline'
 import {perspective,overhead,square} from './geometry'
 import {RES} from './characters'
-import {Link} from './network'
+import {Link,roomServer,type Online} from './network'
+import {PeerLink,isPeerInvite} from './peer'
+import {Clock,GRACE,timeout,type TimeControl} from './match'
 import {result,side,other,validMove,type Choice,type Snapshot} from './rules'
 import {theater} from './theater'
 import {button,closeMenus,dialog,el,figure,icon,menu,modal} from './ui'
@@ -22,12 +24,19 @@ ctx.imageSmoothingEnabled=false
 const speed=el<HTMLSelectElement>('speed')
 let game=new Chess(),over='',flip=false,selected:Square|undefined,focus:Square|undefined
 let cpu:Computer|undefined
-let link:Link|undefined,round=0,pending:Choice|undefined,alerted=false
+let link:Online|undefined,round=0,pending:Choice|undefined,alerted=false
+// Local and computer games keep their clock here; online clocks come from the host.
+let clock:Clock|undefined,clockAt=Date.now(),lastKey=''
+const clocks:Record<string,TimeControl|undefined>={off:undefined,'3+2':{base:180_000,inc:2000},'5+0':{base:300_000,inc:0},'10+0':{base:600_000,inc:0},'15+10':{base:900_000,inc:10_000}}
+const timeControl=()=>clocks[preferences.clock]
 // review is the number of plies shown while stepping through history; undefined shows the live game.
 let review:number|undefined,reviewGame:Chess|undefined
 let marks:Square[]=[],hintText='',hintSerial=0
 const shown=()=>reviewGame??game
 const art=await assets()
+document.body.classList.remove('loading')
+// Installable app with offline support, when served over HTTPS (or localhost).
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))void navigator.serviceWorker.register(import.meta.env.BASE_URL+'sw.js').catch(()=>{})
 menu()
 const view=el<HTMLSelectElement>('view')
 let camera=perspective,home=true
@@ -39,6 +48,7 @@ for(let i=0;i<48;i++){
 }
 function enter(){
  home=false;document.body.classList.remove('title')
+ if(clock&&!link&&!over&&game.history().length)clock.run(game.turn(),Date.now())
  el('resume').hidden=false
  paint()
 }
@@ -75,7 +85,7 @@ function hint(){
  else if(!over&&cpu?.color===game.turn())msg='Computer is thinking…'
  else if(link?.issue)msg=link.issue
  else if(over)msg=over
- else if(link&&!state?.connected)msg='Waiting for your opponent…'
+ else if(link&&!state?.connected)msg=absence()
  else if(state?.offer)msg=state.offer===state.seat?'Draw offered':'Opponent offers a draw. Open Game → Draw.'
  else if(blocked())msg='Waiting for '+side(game.turn())+' to move.'
  else if(selected){
@@ -131,16 +141,52 @@ function tray(position:Chess){
    const foe=left[other(c)]
    const taken=(['q','r','b','n','p'] as const).flatMap(t=>Array(Math.max(0,full[t]-foe[t])).fill(figure(t))).join('')
    const lead=c==='w'?balance:-balance
-   return '<div class="taken" title="Captured by '+side(c)+'">'+icon(c==='w'?'white':'shield')+'<span>'+(taken||'<em>—</em>')+'</span>'+(lead>0?'<b>+'+lead+'</b>':'')+'</div>'
+   return '<div class="taken" title="Captured by '+side(c)+'">'+icon(c==='w'?'white':'shield')+'<span>'+(taken||'<em>—</em>')+'</span>'+(lead>0?'<b>+'+lead+'</b>':'')+(clockView()?'<time id="clock-'+c+'"></time>':'')+'</div>'
  }
  el('tray').innerHTML=row('w')+row('b')
+ ticks()
+}
+const clockView=()=>link?link.state?.clock:clock?.view(Date.now())
+const mmss=(ms:number)=>{
+ ms=Math.max(0,ms)
+ if(ms<10_000)return (ms/1000).toFixed(1)
+ const s=Math.ceil(ms/1000)
+ return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
+}
+function absence(){
+ const s=link?.state
+ if(!s)return 'Waiting for your opponent…'
+ const since=Date.now()-clockAt
+ if(s.waiting)return 'Waiting for your friend to join · invitation expires in '+mmss(GRACE-s.waiting-since)+(link!.hosting?' · keep this tab open':'')
+ if(s.away)return 'Opponent disconnected · they forfeit in '+mmss(GRACE-s.away-since)+' unless they return'
+ return 'Waiting for your opponent…'
+}
+// Updates the clock faces and countdowns without rebuilding the sidebar.
+function ticks(){
+ const v=clockView()
+ if(v){
+   const now=Date.now(),passed=link?now-clockAt:0
+   for(const c of ['w','b'] as const){
+     const t=el('clock-'+c)
+     if(!t)continue
+     const left=v[c]-(v.turn===c?passed:0),text=mmss(left)
+     if(t.textContent!==text)t.textContent=text
+     t.classList.toggle('run',v.turn===c&&!over)
+     t.classList.toggle('low',left<20_000)
+   }
+ }
+ if(link?.state&&!link.issue&&!link.state.connected&&!over&&!anim.current&&review===undefined){
+   const text=absence()
+   if(el('hint').textContent!==text)el('hint').textContent=text
+ }
 }
 // Local and computer games survive a reload. Online games recover from the room server.
 function store(){
  if(link)return
  try{
+   const c=clock&&{w:clock.left('w',Date.now()),b:clock.left('b',Date.now()),base:clock.base,inc:clock.inc}
    if(!game.history().length&&!cpu)localStorage.removeItem('CHESS.game')
-   else localStorage.setItem('CHESS.game',JSON.stringify({moves:game.history(),over,cpu:cpu?{color:cpu.color,elo:cpu.elo}:null}))
+   else localStorage.setItem('CHESS.game',JSON.stringify({moves:game.history(),over,cpu:cpu?{color:cpu.color,elo:cpu.elo}:null,clock:c}))
  }catch{}
 }
 function restore(){
@@ -151,6 +197,7 @@ function restore(){
    for(const san of saved.moves)g.move(san)
    game=g;over=typeof saved.over==='string'?saved.over:result(g);alerted=!!over
    if(saved.cpu&&(saved.cpu.color==='w'||saved.cpu.color==='b'))cpu=new Computer(saved.cpu.color,Number(saved.cpu.elo)||0)
+   if(saved.clock&&saved.clock.base>0)clock=Clock.from(saved.clock)
    el('resume').hidden=false
  }catch{try{localStorage.removeItem('CHESS.game')}catch{}}
 }
@@ -228,7 +275,9 @@ function reset(){
  selected=focus=undefined;anim.skip();game=new Chess();over='';alerted=false;flip=false;round=0
 }
 function startLocal(opponent?:Computer){
- link?.leave();link=undefined;reset();cpu=opponent;changeView();enter();dialog.close();sound.play('chime');refresh()
+ link?.leave();link=undefined;reset();cpu=opponent
+ const time=timeControl();clock=time&&new Clock(time.base,time.inc)
+ changeView();enter();dialog.close();sound.play('chime');refresh()
 }
 function invite(){
  if(!link){if(game.history().length&&!over){action('new');return}startOnline();return}
@@ -238,11 +287,18 @@ function invite(){
 function updateInvite(){
  if(!el('url')||!link)return
  const local=['localhost','127.0.0.1'].includes(location.hostname)
- el('online').textContent=link.issue||(link.state?.connected?'Your opponent is connected.':local?'This link works on this computer or through a separate tunnel to the same server. Keep this tab open.':'Share this link with one other player. Keep this tab open to retain your seat.')
- el<HTMLInputElement>('url').value=link.state?location.href:''
+ el('online').textContent=link.issue||(link.state?.connected?'Your opponent is connected.':
+   link.hosting?'Send this link to one friend. Your browser hosts the game, so keep this tab open until the game ends. The invitation expires after 10 minutes.':
+   local?'This link works on this computer or through a separate tunnel to the same server. Keep this tab open.':'Share this link with one other player. Keep this tab open to retain your seat.')
+ el<HTMLInputElement>('url').value=link.state?link.invite():''
 }
 function receive(s?:Snapshot){
  if(s){
+   clockAt=Date.now()
+   // Heartbeat snapshots repeat the same state; only the clocks need them.
+   const key=JSON.stringify([s.round,s.moves.length,s.over,s.offer,s.again,s.connected,s.seat,!!s.waiting,!!s.away])
+   if(key===lastKey){hint();ticks();updateInvite();return}
+   lastKey=key
    if(round!==s.round){
      reset();round=s.round;changeView()
      if(dialog.open&&!el('url'))dialog.close()
@@ -261,13 +317,18 @@ function receive(s?:Snapshot){
  }
  updateInvite();refresh()
 }
-function startOnline(){
+async function startOnline(){
  if(location.protocol==='file:'){
-   modal('Online Game','<p>Private games require the included Node server. Start it with npm start from the project directory, then open its address in your browser.</p>'+button('close','OK',true))
+   modal('Online Game','<p>Online play needs the game to be opened from a website, such as GitHub Pages, Vercel or the included Node server. A copy opened from disk plays on one device.</p>'+button('close','OK',true))
    return
  }
- link?.leave();reset();enter()
- link=new Link(receive);link.connect();invite()
+ link?.leave();link=undefined;reset();clock=undefined;lastKey='';enter()
+ const time=timeControl()
+ dialog.close();el('hint').textContent='Preparing an online table…'
+ // Use the room server when this page has one; otherwise the browsers connect directly.
+ const next=await roomServer()?new Link(receive,time):new PeerLink(receive,undefined,time)
+ ;(link as Online|undefined)?.leave();link=next
+ link.connect();invite()
 }
 function makeMove(choice:Choice){
  if(over||anim.current||link&&blocked()||review!==undefined)return
@@ -275,7 +336,16 @@ function makeMove(choice:Choice){
  if(link)link.send({type:'move',choice})
  else{
    const move=validMove(game,choice)
-   if(move){animate(move);over=result(game);refresh()}
+   if(move){
+     animate(move);over=result(game)
+     const now=Date.now()
+     if(clock){
+       if(over)clock.pause(now)
+       else if(game.history().length===1)clock.run(game.turn(),now)
+       else clock.moved(move.color,now)
+     }
+     refresh()
+   }
  }
 }
 function select(sq?:Square){
@@ -308,8 +378,13 @@ function action(id:string){
  switch(id){
  case 'close':dialog.close();break
  case 'new':
-   modal('New Game',(game.history().length&&!over?'<p class="center">The current game will end.</p>':'')+button('computer','Play Computer',true)+button('local','Two Players on This Device')+(location.protocol!=='file:'?button('online','Create Online Game'):'')+button('close','Cancel'));break
+   modal('New Game',(game.history().length&&!over?'<p class="center">The current game will end.</p>':'')+
+     '<label>Clock <select id="clockPick"><option value="off">No clock</option><option value="3+2">3 min + 2 s</option><option value="5+0">5 min</option><option value="10+0">10 min</option><option value="15+10">15 min + 10 s</option></select></label>'+
+     button('computer','Play Computer',true)+button('local','Two Players on This Device')+(location.protocol!=='file:'?button('online','Create Online Game'):'')+button('close','Cancel'))
+   {const pick=el<HTMLSelectElement>('clockPick');pick.value=preferences.clock;pick.onchange=()=>{preferences.clock=pick.value;save()}}
+   break
  case 'home':
+   if(clock&&!link)clock.pause(Date.now())
    home=true;document.body.classList.add('title');pointer.clear();break
  case 'resume':enter();changeView();refresh();break
  case 'hint':void showHint();break
@@ -336,6 +411,7 @@ function action(id:string){
    anim.skip();cpu?.cancel();marks=[];hintSerial++
    if(!game.history().length||cpu&&game.history().length===1&&cpu.color==='w')break
    game.undo();if(cpu&&game.turn()===cpu.color)game.undo()
+   if(clock){if(game.history().length)clock.run(game.turn(),Date.now());else clock.pause(Date.now())}
    selected=focus=undefined;over='';alerted=false;sound.play('step');refresh();break
  case 'resign':case 'draw':{
    if(over){endGame();break}
@@ -371,7 +447,7 @@ function action(id:string){
    else action('zoom');break
  case 'crt':document.body.classList.toggle('crt');break
  case 'theater':theater(art,sound);break
- case 'about':modal('About CHESS','<img style="margin:auto;filter:invert(1)" src="/crest.png" alt=""><h3>CHESS</h3><p>An original game of medieval chess. Visit the Battle Theater to see all 36 encounters, including exhibition duels against kings.</p><small>Stockfish 18 Lite · GPLv3 · <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Engine source</a></small>'+button('theater','Battle Theater')+button('close','OK'));break
+ case 'about':modal('About CHESS','<img style="margin:auto;filter:invert(1)" src="'+import.meta.env.BASE_URL+'crest.png" alt=""><h3>CHESS</h3><p>An original game of medieval chess. Visit the Battle Theater to see all 36 encounters, including exhibition duels against kings.</p><small>Stockfish 18 Lite · GPLv3 · <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Engine source</a></small>'+button('theater','Battle Theater')+button('close','OK'));break
  case 'help':{
    const keys=[['Click / drag','Move a piece'],['Arrows + Enter','Move with the keyboard'],['Esc','Clear selection or leave review'],['Space','Skip the animation'],['V','Cycle views · hold to peek'],['H','Show a hint'],['U','Undo'],['[ ]','Step through moves'],['Home / End','First move / back to the game'],['?','This help']]
    modal('How to Play','<p>Play the computer, take turns on one device or invite a friend online. White moves first. Every capture becomes a battle.</p><p>Try e2–e4, d7–d5, then e4 takes d5 to see one.</p><table class="keys">'+keys.map(([k,v])=>'<tr><td><kbd>'+k+'</kbd></td><td>'+v+'</td></tr>').join('')+'</table><p>Click a move in the history to see that position and replay it. Your game is saved in this browser, so you can close the tab and resume later.</p>'+button('close','OK',true));break
@@ -453,12 +529,17 @@ if(location.protocol==='file:'||!location.hash)restore()
 view.value=preferences.view;changeView()
 sound.volume=preferences.volume;sound.enabled=preferences.enabled
 document.body.classList.toggle('crt',preferences.crt)
-if(location.protocol!=='file:'&&location.hash){enter();link=new Link(receive);link.connect()}
+if(location.protocol!=='file:'&&location.hash){enter();link=isPeerInvite(location.hash)?new PeerLink(receive,location.hash.slice(3)):new Link(receive);link.connect()}
 refresh()
 let last=performance.now(),previous:Move|undefined,prevFrame=-1
 function render(time:number){
  if(home){last=time;return}
  anim.advance(Math.min(140,time-last));last=time
+ if(clock&&!link&&!over){
+   const flag=clock.flagged(Date.now())
+   if(flag){clock.pause(Date.now());over=timeout(game,flag);cpu?.cancel();refresh()}
+ }
+ ticks()
  if(cpu&&!over&&cpu.color===game.turn()&&!dialog.open){
    cpu.think(game)
    if(!anim.current&&review===undefined){

@@ -4,7 +4,7 @@ import type {Move} from 'chess.js'
 // the opponent's strength settings and never delays a move.
 let url:string|undefined
 function worker(){
- if(!window.embedded)return new Worker('/stockfish-18-lite-single.js')
+ if(!window.embedded)return new Worker(import.meta.env.BASE_URL+'stockfish-18-lite-single.js')
  if(!url){
    // An offline file has an opaque origin. Supply WASM inside the worker
    // so it does not have to fetch a second blob across that boundary.

@@ -13,7 +13,7 @@ const clips=Object.fromEntries(poses.map(p=>[p,{start:0,length:lengths[p]}])) as
 const rear:Partial<Record<Pose,Clip>>={idle:clips.idle,select:clips.select,walk:clips.walk}
 export async function assets(){
  const data=window.embedded
- const [land,overhead]=await Promise.all([load(data?.land??'/valley.png'),load(data?.overhead??'/overhead.png')])
+ const [land,overhead]=await Promise.all([load(data?.land??import.meta.env.BASE_URL+'valley.png'),load(data?.overhead??import.meta.env.BASE_URL+'overhead.png')])
  warm()
  return {land,overhead,meta:{roles,clips,rear}}
 }

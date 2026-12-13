@@ -3,9 +3,10 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CHESS</title>
-<link rel="icon" href="/crest.png"><link rel="stylesheet" href="/src/style.css">
+<link rel="icon" href="/icon-192.png"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="#000000"><meta name="description" content="Medieval chess with animated battles. Play the computer, a friend on one device, or online."><link rel="stylesheet" href="/src/style.css">
 </head>
-<body class="title">
+<body class="title loading">
 <nav aria-label="Game controls">
  <button data-action="home" id="homeButton" title="Main menu" data-icon="crown">CHESS</button>
  <div id="menus"></div><span id="mode"></span><div class="grow"></div>
@@ -19,6 +20,7 @@
   <div class="ornament" data-icon="crown"></div>
   <h1>CHESS</h1>
   <div class="line"><i></i></div>
+  <p id="loading" aria-live="polite">Preparing the armies…</p>
   <button data-action="resume" id="resume" hidden>Resume</button>
   <button data-action="new" id="start">Start Game</button>
   <button data-action="theater">Battle Theater</button>

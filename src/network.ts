@@ -1,13 +1,41 @@
 import type {Action,Snapshot} from './rules'
+import type {TimeControl} from './match'
+
+// Both transports, the Node room server and peer-to-peer, look the same to the game.
+export interface Online{
+ state?:Snapshot
+ issue:string
+ id:string
+ hosting:boolean
+ connect():void
+ send(action:Action):void
+ leave():void
+ invite():string
+}
+
 const endpoint=import.meta.env.VITE_ROOM_URL||location.origin.replace(/^http/,'ws')+'/play'
-export class Link{
+// A room server is used when the build names one, or when this page is served by it.
+export async function roomServer(){
+ if(import.meta.env.VITE_ROOM_URL)return true
+ if(location.protocol==='file:')return false
+ try{
+   const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),1500)
+   const res=await fetch(location.origin+'/play/health',{cache:'no-store',signal:ctl.signal})
+   clearTimeout(timer)
+   return res.ok&&(await res.text()).trim()==='chess-rooms'
+ }catch{return false}
+}
+
+export class Link implements Online{
  socket?:WebSocket
  id=location.hash.slice(1)
  state?:Snapshot
  issue=''
  retry?:number
  failures=0
- constructor(private update:(snapshot?:Snapshot)=>void){}
+ hosting=false
+ constructor(private update:(snapshot?:Snapshot)=>void,private time?:TimeControl){}
+ invite(){return location.href}
  connect(){
    this.issue=this.id?'Joining room…':'Creating room…'
    this.update()
@@ -18,7 +46,7 @@ export class Link{
      if(this.socket!==socket)return
      let token=this.state?.token
      try{token??=sessionStorage.getItem('CHESS.room.'+this.id)??undefined}catch{}
-     socket.send(JSON.stringify(this.id?{type:'join',id:this.id,token}:{type:'create'}))
+     socket.send(JSON.stringify(this.id?{type:'join',id:this.id,token}:{type:'create',time:this.time}))
    }
    socket.onmessage=event=>{
      if(this.socket!==socket)return
@@ -39,6 +67,6 @@ export class Link{
  leave(){
    clearTimeout(this.retry)
    this.socket?.close();this.socket=undefined
-   history.replaceState(null,'',location.pathname)
+   history.replaceState(null,'',location.pathname+location.search)
  }
 }

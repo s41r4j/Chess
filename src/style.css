@@ -36,6 +36,10 @@ nav svg{width:21px;height:21px}
 .line i{width:.23em;height:.23em;transform:rotate(45deg);background:white;box-shadow:5px -5px black, -5px 5px black}
 .line{margin:.32em 0 .85em;width:92%}
 h1{font:normal min(11.9vw,20dvh)/.94 var(--gothic);margin:0;letter-spacing:.012em}
+#loading{display:none;margin:.2em 0 .6em;font-size:.8em;animation:blink 1.2s steps(2) infinite}
+@keyframes blink{50%{opacity:.35}}
+.loading #loading{display:block}
+.loading #titleMenu button{visibility:hidden}
 #titleMenu button{border:0;line-height:1;padding:.12em .65em .17em;margin:.075em 0;min-width:78%;position:relative}
 #titleMenu button:is(:hover,:focus-visible),#titleMenu:not(:has(button:is(:hover,:focus-visible))) button:not([hidden]):first-of-type,#titleMenu:not(:has(button:is(:hover,:focus-visible))) #resume[hidden]+button{background:white;color:black}
 #titleMenu button:is(:hover,:focus-visible):before,#titleMenu button:is(:hover,:focus-visible):after,#titleMenu:not(:has(button:is(:hover,:focus-visible))) :is(#resume,#resume[hidden]+button):before,#titleMenu:not(:has(button:is(:hover,:focus-visible))) :is(#resume,#resume[hidden]+button):after{content:'';position:absolute;right:105%;top:32%;height:36%;width:.3em;background:white;clip-path:polygon(0 0,100% 50%,0 100%)}
@@ -72,6 +76,11 @@ h2{font-size:1em;font-weight:400;margin:0;padding:.28em;color:black;background:w
 .taken>span{display:flex;flex-wrap:wrap;gap:1px;align-items:center;flex:1;min-width:0}
 .taken em{font-style:normal;opacity:.45}
 .taken b{font-weight:normal;margin-left:auto}
+.taken time{margin-left:auto;padding:0 .3em;border:1px solid;min-width:3.4em;text-align:center;font-variant-numeric:tabular-nums}
+.taken b+time{margin-left:.3em}
+.taken time.run{background:white;color:black}
+.taken time.low.run{animation:alarm 1s steps(1) infinite}
+.content>label select{flex:1;max-width:60%}
 .figure{width:1.05em;height:1.05em}
 #log span.now{background:white;color:black}
 #stepper{display:flex;gap:4px;padding-top:6px;border-top:1px solid}

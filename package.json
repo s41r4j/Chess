@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "node --import tsx server.ts --dev",
-    "art": "node --import tsx tools/actors.ts && node --import tsx tools/scenery.ts && node --import tsx tools/matrix.ts",
+    "art": "node --import tsx tools/actors.ts && node --import tsx tools/scenery.ts && node --import tsx tools/matrix.ts && node --import tsx tools/icons.ts",
     "build": "tsc --noEmit && vite build && node tools/offline.mjs",
     "start": "node --import tsx server.ts",
     "preview": "node --import tsx tools/preview.ts",
@@ -22,6 +22,7 @@
   "license": "ISC",
   "dependencies": {
     "chess.js": "^1.4.0",
+    "peerjs": "^1.5.5",
     "stockfish": "18.0.8",
     "ws": "^8.23.2"
   },
