@@ -5,6 +5,35 @@ import {character,line,ground,type Ctx} from './characters'
 import {scores,type Beat} from './duels'
 import type {Cue} from './audio'
 import {other} from './rules'
+import {figureTheme,type ThemeId} from './figures'
+// Props for the finishing gags, drawn per theme. '#' is ink, '.' is paper.
+type Props={frog:string[],ghost:string[],debris:string[]}
+const props:Record<ThemeId,Props>={
+ medieval:{
+  frog:[' ###     ### ',' #.#     #.# ','#####...#####',' #.........# ',' ###.....### ','  #########  ','##  #   #  ##'],
+  ghost:['  #####  ',' #.....# ','#.......#','#.#...#.#','#.......#','#..###..#','#.......#','##.###.##',' #.# #.# '],
+  debris:['#####','#...#','#####']},
+ war:{
+  // A white flag of surrender, a dove, and sandbags
+  frog:['##       ','#######  ','#......# ','#.......#','#......# ','#######  ','#        ','#        ','#        ','#        '],
+  ghost:['    ##    ','   #..#  #','####...##.','#.......#.',' #.....## ','  #####   ','   #  #   '],
+  debris:[' ### ','#...#','#...#',' ### ']},
+ wild:{
+  // A mouse scurries off, a butterfly rises, coconuts fall
+  frog:['        ##  ','       #..# ','  ######..# ',' #.......#.#','#.........##',' #########  ','  #   #     '],
+  ghost:['##     ##','#.#   #.#','#..#.#..#',' #..#..# ','#..#.#..#','#.#   #.#','##     ##'],
+  debris:[' ## ','#..#','#..#',' ## ']},
+ samurai:{
+  // A paper crane, a paper lantern, roof tiles
+  frog:['#         #','.#       #.',' .#     #. ','  .#####.  ','   #...#   ','    #.#    ','     #     '],
+  ghost:['   #   ','  ###  ',' #...# ','#.....#','#.###.#','#.....#','#.###.#','#.....#',' #...# ','  ###  ','   #   '],
+  debris:['#####','#.#.#',' ### ']},
+ robot:{
+  // A tiny software bug, a dead screen, nuts and bolts
+  frog:['#  ###  #',' #.....# ','#.#.#.#.#',' #.....# ','#.#####.#',' #     # '],
+  ghost:['###########','#.........#','#.#.#.#.#.#','#..#...#..#','#.#.#.#.#.#','#.........#','#..#####..#','###########','    ###    '],
+  debris:[' ### ','#...#','#.#.#','#...#',' ### ']}
+}
 const beats:Record<Beat,[Pose,Pose,Cue?]>={
  bow:['ready','ready'],jab:['strike','hit','clash'],parry:['guard','strike','clank'],
  duck:['guard','sweep','tap'],taunt:['idle','cheer','grunt'],charge:['ready','guard','rumble'],
@@ -44,7 +73,32 @@ export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cu
      line(ctx,a+dx*.5,b+dy*.5,a+dx,b+dy,true,1,.5)
    }
  }
+ const theme=figureTheme()
  const bolt=(from:number,to:number)=>{
+   const dir=Math.sign(to-from)||1
+   if(theme==='war'){
+     // Tracer rounds and a muzzle flash
+     for(let i=0;i<3;i++){const p=((f+sub)/4+i*.3)%1,bx=from+(to-from)*p;line(ctx,bx,-22-i,bx+dir*5,-22-i,false,3,.5);line(ctx,bx,-22-i,bx+dir*5,-22-i,true,1,.5)}
+     arc(from,-22,5,8);if(f>=2)arc(to,-22,6+f,6);return
+   }
+   if(theme==='robot'){
+     // A laser beam: a bright core inside a dark sheath, sparks where it lands
+     line(ctx,from,-22,to,-22,false,5,.5);line(ctx,from,-22,to,-22,true,3,.5);line(ctx,from,-22,to,-22,false,1,.5)
+     arc(to,-22,5+(frame%2)*3,8);return
+   }
+   if(theme==='wild'){
+     // A roar: shock rings rolling toward the target
+     for(let i=0;i<4;i++){const p=((f+sub)/4+i*.25)%1,cx=from+(to-from)*p,r=4+p*10
+       for(let k=-3;k<=3;k++){const a=k*.3,px=cx+dir*Math.cos(a)*r,py=-22+Math.sin(a)*r;line(ctx,px,py,px,py,true,3,.5);line(ctx,px,py,px,py,false,1,.5)}}
+     return
+   }
+   if(theme==='samurai'){
+     // A wind slash: a crescent of steel and drifting petals
+     const cx=from+(to-from)*Math.min(1,(f+sub)/3)
+     for(let k=-5;k<=5;k++){const a=k*.22,px=cx+dir*Math.cos(a)*10,py=-24+Math.sin(a)*14;line(ctx,px,py,px+dir,py,true,3,.5);line(ctx,px,py,px+dir,py,false,1,.5)}
+     for(let j=0;j<6;j++){const px=from+(to-from)*((j*.17+frame*.05)%1),py=-32+((j*13+frame*3)%22);line(ctx,px,py,px+1,py+1,false,2,.5)}
+     return
+   }
    for(let i=0;i<8;i++){
      let x=from+(to-from)*i/8,y=-22+Math.sin(i*11+frame)*5
      let u=from+(to-from)*(i+1)/8,v=-22+Math.sin((i+1)*11+frame)*5
@@ -128,17 +182,16 @@ export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cu
      case 'smoke':arc(u,-19,30*q,14);break
      case 'sink':h=1-q;break
      case 'frog':
-      if(after<10)symbol(u-7+q*17,-9-Math.abs(Math.sin(q*7))*15,
-       [' ###     ### ',' #.#     #.# ','#####...#####',' #.........# ',' ###.....### ','  #########  ','##  #   #  ##'])
+      if(after<10)symbol(u-7+q*17,theme==='samurai'||theme==='war'?-14-q*30:-9-Math.abs(Math.sin(q*7))*15,props[theme].frog)
       break
      case 'ghost':
-      symbol(u-4,-23-q*43,['  #####  ',' #.....# ','#.......#','#.#...#.#','#.......#','#..###..#','#.......#','##.###.##',' #.# #.# ']);break
+      symbol(u-4+(theme==='wild'?Math.sin(q*12)*5:0),-23-q*43,props[theme].ghost);break
      case 'crown':
       symbol(u-6-q*44+Math.max(0,after-6)*8.8,-40-23*Math.sin(q*Math.PI)+(a==='p'?12*q:0),['#    #    #','##  ###  ##','#.##...##.#','#.........#','###########']);break
      case 'rain':case 'scatter':
       for(let j=0;j<10;j++){
        const z=(j%5)-2,dx=exit==='rain'?z*6:z*q*15,dy=exit==='rain'?-70+(j%3)*12+q*q*76:-15-(24+j)*Math.sin(q*Math.PI)+q*18
-       symbol(u+dx,Math.min(-3,dy),j===1&&b==='n'?[' ###### ','#......#','########','#.#.#.##',' ###### ']:['#####','#...#','#####'])
+       symbol(u+dx,Math.min(-3,dy),j===1&&b==='n'&&theme==='medieval'?[' ###### ','#......#','########','#.#.#.##',' ###### ']:props[theme].debris)
       }
    }
  }

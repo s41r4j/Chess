@@ -1,16 +1,17 @@
 import {roles,cast,poses,type Pose,type Role} from './catalog'
 import {character,ground,line,RES} from './characters'
 import type {Art} from './assets'
+import {themes,type ThemeId} from './figures'
 import type {Sound} from './audio'
 import {scores,duration} from './duels'
 import {duel} from './combat'
 import {stage} from './board'
 import {modal,dialog,el} from './ui'
-export function theater(art:Art,sound:Sound){
+export function theater(art:Art,sound:Sound,themeOptions:string,choose:(id:ThemeId)=>Promise<void>){
  const options=roles.map(r=>'<option value="'+r+'">'+cast[r]+'</option>').join('')
  modal('Battle Theater',`
  <div class="row"><button id="battles" class="active">Battles</button><button id="sprites">Sprite Viewer</button></div>
- <div class="row"><select id="side" aria-label="Army"><option value="w">White</option><option value="b">Black</option></select>
+ <div class="row"><select id="world" aria-label="Battlefield">${themeOptions}</select><select id="side" aria-label="Army"><option value="w">White</option><option value="b">Black</option></select>
  <select id="actor" aria-label="Attacker">${options}</select>
  <label id="versus">vs. <select id="foe" aria-label="Defender">${options}</select></label>
  <select hidden id="pose" aria-label="Pose">${poses.map(p=>'<option>'+p+'</option>').join('')}${Object.keys(art.meta.rear).map(p=>'<option value="rear-'+p+'">'+p+' (rear)</option>').join('')}</select></div>
@@ -34,7 +35,7 @@ export function theater(art:Art,sound:Sound){
    length=single?art.meta.clips[p].length:duration(score)
    const f=Math.floor(frame)%length
    progress.max=String(length-1);progress.value=String(f)
-   el('scene').textContent=single?cast[a]+' / '+p:score[0]
+   el('scene').textContent=single?themes.find(t=>t.id===art.theme)!.names[a]+' / '+p:score[0]
    el('counter').textContent=(f+1)+' / '+length
    el('pause').textContent=playing?'Pause':'Play'
    ctx.setTransform(RES,0,0,RES,0,0)
@@ -50,6 +51,11 @@ export function theater(art:Art,sound:Sound){
    last=f
  }
  const reset=()=>{frame=0;last=-1;paint()}
+ input('world').value=art.theme
+ input('world').onchange=()=>void choose(input('world').value as ThemeId).then(()=>{names();reset()})
+ // Character names follow the theme.
+ function names(){const t=themes.find(t=>t.id===art.theme)!;for(const id of ['actor','foe'])for(const o of el<HTMLSelectElement>(id).options)o.textContent=cast[o.value as Role]+' · '+t.names[o.value as Role]}
+ names()
  for(const id of ['actor','foe','pose','side'])input(id).onchange=reset
  input('guides').onchange=paint
  for(const id of ['battles','sprites'])el(id).onclick=()=>{

@@ -1,0 +1,140 @@
+// Procedural 1-bit figures. Each actor is an articulated rig of lit volumes:
+// limbs are capsules, heads and plates are ellipsoids, robes are rounded polygons.
+// Every pixel gets a light value from its surface normal, then an ordered dither
+// turns it into black or white. Frames are drawn at twice the board resolution
+// and at fractional times, so motion can be smoother than the 10 fps game clock.
+
+export const W=192,H=192,AX=84,AY=154
+export type Mat={a:number,s:number,k:number,r:number}
+type V3=[number,number,number]
+const L=((v:V3)=>{const n=Math.hypot(...v);return v.map(c=>c/n) as V3})([-.6,-.62,.5])
+const bayer=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5]
+export const clamp=(v:number,a=0,b=1)=>Math.max(a,Math.min(b,v))
+
+export class Sprite{
+ lum=new Float32Array(W*H)
+ on=new Uint8Array(W*H)
+ edge=1.25
+ k=1.3 // figure scale
+ tex?:(x:number,y:number)=>number
+ private light(x:number,y:number,n:V3,m:Mat){
+   const d=n[0]*L[0]+n[1]*L[1]+n[2]*L[2]
+   const rz=2*d*n[2]-L[2]
+   let v=m.a*(.4+.8*Math.max(0,d))+m.s*Math.max(0,rz)**m.k+m.r*Math.max(0,-n[0]-.25)*(1-n[2])*1.6
+   if(this.tex)v*=this.tex(x,y)
+   return v
+ }
+ private put(x:number,y:number,v:number){
+   // Keep a clear border so the halo never touches the frame edge.
+   if(x<3||y<3||x>=W-3||y>=H-3)return
+   const i=y*W+x
+   this.lum[i]=v;this.on[i]=1
+ }
+ // Solid strokes for details such as visor slits and trims.
+ line(x:number,y:number,u:number,v:number,value=0,width=1){
+   const k=this.k;x=x*k+AX;y=y*k+AY;u=u*k+AX;v=v*k+AY;width*=k*.9
+   const n=Math.ceil(Math.max(Math.abs(u-x),Math.abs(v-y)))||1
+   const r=(width-1)/2
+   for(let i=0;i<=n;i++){
+     const px=x+(u-x)*i/n,py=y+(v-y)*i/n
+     for(let j=Math.floor(py-r);j<=Math.ceil(py+r);j++)for(let k=Math.floor(px-r);k<=Math.ceil(px+r);k++)
+       if(Math.hypot(k-px,j-py)<=r+.5)this.put(k,j,value)
+   }
+ }
+ dot(x:number,y:number,value=0){
+   const k=this.k,px=Math.round(x*k+AX),py=Math.round(y*k+AY)
+   for(let j=0;j<Math.round(k);j++)this.put(px,py+j,value)
+ }
+ // A tapered limb from (ax,ay) radius ra to (bx,by) radius rb, shaded as a cylinder.
+ capsule(ax:number,ay:number,bx:number,by:number,ra:number,rb:number,m:Mat,outline=0){
+   const k=this.k;ax=ax*k+AX;ay=ay*k+AY;bx=bx*k+AX;by=by*k+AY;ra*=k;rb*=k
+   const dx=bx-ax,dy=by-ay,l2=dx*dx+dy*dy||1e-6,r=Math.max(ra,rb)
+   for(let y=Math.floor(Math.min(ay,by)-r);y<=Math.ceil(Math.max(ay,by)+r);y++)
+   for(let x=Math.floor(Math.min(ax,bx)-r);x<=Math.ceil(Math.max(ax,bx)+r);x++){
+     const t=clamp(((x-ax)*dx+(y-ay)*dy)/l2),cx=ax+dx*t,cy=ay+dy*t
+     const rr=ra+(rb-ra)*t,ox=x-cx,oy=y-cy,d=Math.hypot(ox,oy)
+     if(d>rr)continue
+     if(rr-d<this.edge&&rr>1.6){this.put(x,y,outline);continue}
+     const q=d/rr,nx=ox/rr,ny=oy/rr
+     const v=this.light(x,y,[nx,ny,Math.sqrt(Math.max(0,1-q*q))],m)
+     // Thin shafts stay solid; a dither would break them into dots.
+     this.put(x,y,rr<2.4?(v>.45?1:0):v)
+   }
+ }
+ // An ellipsoid rotated by angle, used for heads, helmets, pauldrons and fists.
+ ellipse(cx:number,cy:number,rx:number,ry:number,m:Mat,angle=0,outline=0,flat=0){
+   const k=this.k;cx=cx*k+AX;cy=cy*k+AY;rx*=k;ry*=k
+   const c=Math.cos(angle),s=Math.sin(angle),r=Math.max(rx,ry)
+   for(let y=Math.floor(cy-r);y<=Math.ceil(cy+r);y++)for(let x=Math.floor(cx-r);x<=Math.ceil(cx+r);x++){
+     const px=x-cx,py=y-cy,u=px*c+py*s,v=-px*s+py*c
+     const q=(u/rx)**2+(v/ry)**2
+     if(q>1)continue
+     if((1-Math.sqrt(q))*Math.min(rx,ry)<this.edge){this.put(x,y,outline);continue}
+     let nu=u/rx*(1-flat),nv=v/ry*(1-flat)
+     const nz=Math.sqrt(Math.max(0,1-nu*nu-nv*nv))
+     this.put(x,y,this.light(x,y,[nu*c-nv*s,nu*s+nv*c,nz],m))
+   }
+ }
+ // A filled polygon. round bends the normal across each row, like cloth over a body.
+ poly(p:number[],m:Mat,round=.8,outline=0,tilt=0){
+   const pts=p.map((v,i)=>v*this.k+(i%2?AY:AX))
+   const ys=pts.filter((_,i)=>i%2),xs=pts.filter((_,i)=>i%2===0)
+   const y0=Math.floor(Math.min(...ys)),y1=Math.ceil(Math.max(...ys))
+   const x0=Math.floor(Math.min(...xs)),x1=Math.ceil(Math.max(...xs))
+   const n=pts.length/2
+   const inside=(x:number,y:number)=>{
+     let c=false
+     for(let i=0,j=n-1;i<n;j=i++){
+       const xi=pts[2*i],yi=pts[2*i+1],xj=pts[2*j],yj=pts[2*j+1]
+       if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c
+     }
+     return c
+   }
+   const edgeDist=(x:number,y:number)=>{
+     let best=1e9
+     for(let i=0,j=n-1;i<n;j=i++){
+       const ax=pts[2*j],ay=pts[2*j+1],bx=pts[2*i],by=pts[2*i+1]
+       const dx=bx-ax,dy=by-ay,t=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1))
+       best=Math.min(best,Math.hypot(x-ax-dx*t,y-ay-dy*t))
+     }
+     return best
+   }
+   for(let y=y0;y<=y1;y++){
+     let lo=1e9,hi=-1e9
+     for(let x=x0;x<=x1;x++)if(inside(x+.5,y+.5)){lo=Math.min(lo,x);hi=Math.max(hi,x)}
+     if(lo>hi)continue
+     const mid=(lo+hi)/2,half=Math.max(1,(hi-lo)/2+.5)
+     for(let x=lo;x<=hi;x++){
+       if(!inside(x+.5,y+.5))continue
+       if(edgeDist(x+.5,y+.5)<this.edge){this.put(x,y,outline);continue}
+       const nx=clamp((x-mid)/half*round,-.97,.97),ny=tilt
+       this.put(x,y,this.light(x,y,[nx,ny,Math.sqrt(Math.max(0,1-nx*nx-ny*ny))],m))
+     }
+   }
+ }
+ // Dither to one bit, then add a light halo so dark figures read on dark squares.
+ pixels(halo=2){
+   const out=new Uint8ClampedArray(new ArrayBuffer(W*H*4))
+   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+     const i=y*W+x
+     if(!this.on[i])continue
+     const v=clamp((this.lum[i]-.12)/.72)
+     const white=v*16>bayer[(x&3)+4*(y&3)]+.5
+     out.set(white?[255,255,255,255]:[0,0,0,255],i*4)
+   }
+   if(halo){
+     const mask=this.on.slice()
+     for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+       if(mask[y*W+x])continue
+       let near=false
+       for(let j=-halo;j<=halo&&!near;j++)for(let k=-halo;k<=halo;k++){
+         const u=x+k,v=y+j
+         if(u>=0&&v>=0&&u<W&&v<H&&mask[v*W+u]&&k*k+j*j<=halo*halo+1){near=true;break}
+       }
+       if(near)out.set([255,255,255,255],(y*W+x)*4)
+     }
+   }
+   return out
+ }
+}
+

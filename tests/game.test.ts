@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Chess} from 'chess.js'
 import {roles,poses,lengths} from '../src/catalog.ts'
-import {frame,W,H} from '../src/figures.ts'
+import {frame,themes,W,H} from '../src/figures.ts'
 import {scores,duration} from '../src/duels.ts'
 import {validMove,captureSquare,result} from '../src/rules.ts'
 import {Timeline} from '../src/animation.ts'
@@ -58,19 +58,19 @@ test('36 distinct timed scripts',()=>{
  }
  assert.equal(set.size,36)
 })
-test('every figure frame is visible 1-bit artwork with transparent margins',()=>{
- for(const role of roles)for(const dark of [false,true])for(const pose of poses)for(let f=0;f<lengths[pose];f+=.5){
-   const px=frame(role,dark,pose,f,pose==='idle'&&f===0)
+test('every figure of every theme is visible 1-bit artwork with transparent margins',()=>{
+ for(const {id} of themes)for(const role of roles)for(const dark of [false,true])for(const pose of poses)for(let f=0;f<lengths[pose];f+=.5){
+   const px=frame(role,dark,pose,f,pose==='idle'&&f===0,id)
    let visible=0
    for(let j=0;j<H;j++)for(let i=0;i<W;i++){
      const k=(i+j*W)*4
      if(!px[k+3])continue
      assert.equal(px[k+3],255)
      assert.ok((px[k]===0||px[k]===255)&&px[k]===px[k+1]&&px[k]===px[k+2])
-     assert.ok(i>0&&i<W-1&&j>0&&j<H-1,role+' '+pose+' '+f+' touches the frame edge at '+i+','+j)
+     assert.ok(i>0&&i<W-1&&j>0&&j<H-1,id+' '+role+' '+pose+' '+f+' touches the frame edge at '+i+','+j)
      visible++
    }
-   assert.ok(visible>(pose==='fall'&&f>6?0:200),role+' '+pose+' '+f+' is nearly empty')
+   assert.ok(visible>(pose==='fall'&&f>6?0:200),id+' '+role+' '+pose+' '+f+' is nearly empty')
  }
 })
 import {choose} from '../src/opponent.ts'

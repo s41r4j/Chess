@@ -1,7 +1,7 @@
 import type {Color} from 'chess.js'
 import type {Art} from './assets'
 import {lengths,roles,type Role,type Pose} from './catalog'
-import {frame,W,H,AX,AY} from './figures'
+import {frame,figureTheme,W,H,AX,AY} from './figures'
 export type Ctx=CanvasRenderingContext2D
 // The board canvas holds two device pixels per logical pixel, so figures keep their detail.
 export const RES=2
@@ -13,7 +13,7 @@ function sprite(role:Role,c:Color,pose:Pose,f:number,rear:boolean){
  // breathe slowly, so whole steps are enough there.
  const step=pose==='idle'?1:2
  const q=(Math.round((((f%len)+len)%len)*step)/step)%len
- const key=role+c+pose+q+rear
+ const key=figureTheme()+role+c+pose+q+rear
  let cut=sprites.get(key)
  if(!cut){
    // Keep only the figure's bounding box to save memory.
@@ -28,6 +28,7 @@ function sprite(role:Role,c:Color,pose:Pose,f:number,rear:boolean){
  }
  return cut
 }
+export const forget=()=>sprites.clear()
 // Draw the standing frames in idle time so the first board appears without a pause.
 export function warm(){
  const jobs:(()=>void)[]=[]

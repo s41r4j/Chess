@@ -1,6 +1,6 @@
 import {button,el,modal} from './ui'
 import type {Sound} from './audio'
-export const preferences={enabled:true,volume:.72,speed:matchMedia('(prefers-reduced-motion: reduce)').matches?'0':'1',view:'own',crt:false,highlights:true,elo:1600,clock:'off'}
+export const preferences={enabled:true,volume:.72,speed:matchMedia('(prefers-reduced-motion: reduce)').matches?'0':'1',view:'own',crt:false,highlights:true,elo:1600,clock:'off',theme:'medieval'}
 try{
  const saved=JSON.parse(localStorage.getItem('CHESS.preferences')??'{}')
  for(const key of Object.keys(preferences) as (keyof typeof preferences)[]){

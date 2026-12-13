@@ -40,7 +40,7 @@ export function menu(){
  document.querySelectorAll<HTMLElement>('[data-icon]').forEach(node=>node.insertAdjacentHTML('afterbegin',icon(node.dataset.icon!)))
  const menus={
  Game:[['new','New Game…'],['invite','Online Game…'],['undo','Undo Move  [U]'],['hint','Show Hint  [H]'],['draw','Draw…'],['resign','Resign…'],['copyPgn','Copy PGN'],['savePgn','Download PGN'],['home','Main Menu']],
- View:[['camera','Cycle View  [V]'],['boardOnly','Board Only'],['theater','Battle Theater'],['full','Fullscreen']],
+ View:[['themes','Battlefields…'],['camera','Cycle View  [V]'],['boardOnly','Board Only'],['theater','Battle Theater'],['full','Fullscreen']],
  Options:[['settings','Settings'],['skip','Skip Animation'],['replay','Replay Last Move'],['help','How to Play  [?]'],['about','About CHESS']]
  }
  el('menus').innerHTML=Object.entries(menus).map(([label,items])=>'<div><button aria-expanded="false">'+label+'</button><div class="drop" hidden>'+items.map(([a,l])=>button(a,l)).join('')+'</div></div>').join('')

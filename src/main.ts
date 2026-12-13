@@ -1,5 +1,6 @@
 import {Chess,type Square,type Move} from 'chess.js'
-import {assets} from './assets'
+import {assets,isTheme,landUrl,useTheme} from './assets'
+import {themes,type ThemeId} from './figures'
 import {Timeline} from './animation'
 import {Sound} from './audio'
 import {board} from './board'
@@ -33,7 +34,21 @@ const timeControl=()=>clocks[preferences.clock]
 let review:number|undefined,reviewGame:Chess|undefined
 let marks:Square[]=[],hintText='',hintSerial=0
 const shown=()=>reviewGame??game
-const art=await assets()
+const art=await assets(isTheme(preferences.theme)?preferences.theme:'medieval')
+sound.voice=art.theme
+el('themeName').textContent=themes.find(t=>t.id===art.theme)!.name
+// Swaps the whole army, battlefield and sound set. Purely local: an opponent online keeps their own.
+async function chooseTheme(id:ThemeId){
+ if(id===art.theme)return
+ await useTheme(art,id)
+ preferences.theme=sound.voice=id;save()
+ for(const b of document.querySelectorAll<HTMLElement>('[data-action^="theme-"]'))b.classList.toggle('active',b.dataset.action==='theme-'+id)
+ const pick=document.getElementById('themePick') as HTMLSelectElement|null
+ if(pick)pick.value=id
+ el('themeName').textContent=themes.find(t=>t.id===id)!.name
+ sound.play('clash');paint()
+}
+const themeOptions=()=>themes.map(t=>'<option value="'+t.id+'">'+t.name+'</option>').join('')
 document.body.classList.remove('loading')
 // Installable app with offline support, when served over HTTPS (or localhost).
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))void navigator.serviceWorker.register(import.meta.env.BASE_URL+'sw.js').catch(()=>{})
@@ -374,14 +389,17 @@ function endGame(){
  modal(title,'<h3 id="again">'+over+'</h3><p class="center">'+moves+' move'+(moves===1?'':'s')+' played'+(note?'<br>'+note:'')+'</p><div class="row">'+button('close','Review Board')+button('copyPgn','Copy PGN')+button('new','New Game')+button('rematch',again&&again===link?.state?.seat?'Waiting…':'Rematch',true)+'</div>')
 }
 function action(id:string){
+ if(id.startsWith('theme-')){void chooseTheme(id.slice(6) as ThemeId);return}
  if(id.startsWith('promote')&&pending){dialog.close();makeMove({...pending,promotion:id.slice(-1)});pending=undefined;return}
  switch(id){
  case 'close':dialog.close();break
  case 'new':
    modal('New Game',(game.history().length&&!over?'<p class="center">The current game will end.</p>':'')+
+     '<label>Battlefield <select id="themePick">'+themeOptions()+'</select></label>'+
      '<label>Clock <select id="clockPick"><option value="off">No clock</option><option value="3+2">3 min + 2 s</option><option value="5+0">5 min</option><option value="10+0">10 min</option><option value="15+10">15 min + 10 s</option></select></label>'+
      button('computer','Play Computer',true)+button('local','Two Players on This Device')+(location.protocol!=='file:'?button('online','Create Online Game'):'')+button('close','Cancel'))
    {const pick=el<HTMLSelectElement>('clockPick');pick.value=preferences.clock;pick.onchange=()=>{preferences.clock=pick.value;save()}}
+   {const pick=el<HTMLSelectElement>('themePick');pick.value=art.theme;pick.onchange=()=>void chooseTheme(pick.value as ThemeId)}
    break
  case 'home':
    if(clock&&!link)clock.pause(Date.now())
@@ -446,7 +464,9 @@ function action(id:string){
    else if(document.fullscreenEnabled)void document.documentElement.requestFullscreen().catch(()=>action('zoom'))
    else action('zoom');break
  case 'crt':document.body.classList.toggle('crt');break
- case 'theater':theater(art,sound);break
+ case 'theater':theater(art,sound,themeOptions(),id=>chooseTheme(id));break
+ case 'themes':
+   modal('Battlefields','<div class="themes">'+themes.map(t=>'<button data-action="theme-'+t.id+'" class="theme'+(t.id===art.theme?' active':'')+'"><img src="'+landUrl(t.id)+'" alt=""><strong>'+t.name+'</strong><small>'+t.blurb+'</small><small class="cast">'+(['p','n','b','r','q','k'] as const).map(r=>t.names[r]).join(' · ')+'</small></button>').join('')+'</div><small>Each battlefield has its own armies, scenery, battle effects and sounds. Online, each player sees the battlefield they choose.</small>'+button('close','Done',true),true);break
  case 'about':modal('About CHESS','<img style="margin:auto;filter:invert(1)" src="'+import.meta.env.BASE_URL+'crest.png" alt=""><h3>CHESS</h3><p>An original game of medieval chess. Visit the Battle Theater to see all 36 encounters, including exhibition duels against kings.</p><small>Stockfish 18 Lite · GPLv3 · <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Engine source</a></small>'+button('theater','Battle Theater')+button('close','OK'));break
  case 'help':{
    const keys=[['Click / drag','Move a piece'],['Arrows + Enter','Move with the keyboard'],['Esc','Clear selection or leave review'],['Space','Skip the animation'],['V','Cycle views · hold to peek'],['H','Show a hint'],['U','Undo'],['[ ]','Step through moves'],['Home / End','First move / back to the game'],['?','This help']]

@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | src/figures.ts | Frames drawn at runtime | Rigged, lit and dithered figures for every pose |
 | tools/actors.ts | public/reference.png | Both courts in pawn, knight, bishop, rook, queen and king order |
-| tools/scenery.ts | public/valley.png, public/overhead.png, public/crest.png | Landscape and heraldry |
+| tools/scenery.ts | public/land-*.png and public/top-*.png (one per battlefield), public/crest.png | Landscape and heraldry |
 | src/duels.ts | docs/matrix.md | Scores and ordered matchup index |
 | [Title prompt](title-art.md) | public/night.png | Monochrome title scene |
 | src/audio.ts | Web Audio buffers | Generated sound effects |

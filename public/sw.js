@@ -1,8 +1,8 @@
 // Offline support. Pages and code check the network first so a new deployment shows up
 // at once; images, fonts and the chess engine are cached after their first use.
-const CACHE='chess-v1'
+const CACHE='chess-v2'
 self.addEventListener('install',e=>{
- e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','./index.html','./valley.png','./overhead.png','./night.png','./crest.png'])).catch(()=>{}))
+ e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','./index.html','./land-medieval.png','./top-medieval.png','./night.png','./crest.png'])).catch(()=>{}))
  self.skipWaiting()
 })
 self.addEventListener('activate',e=>{

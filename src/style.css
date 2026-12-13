@@ -81,6 +81,14 @@ h2{font-size:1em;font-weight:400;margin:0;padding:.28em;color:black;background:w
 .taken time.run{background:white;color:black}
 .taken time.low.run{animation:alarm 1s steps(1) infinite}
 .content>label select{flex:1;max-width:60%}
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.theme{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:2px;padding:6px;border:1px solid;white-space:normal}
+.theme img{width:100%;aspect-ratio:544/170;object-fit:cover;object-position:top;image-rendering:pixelated;border:1px solid}
+.theme strong{font-size:1.15em}
+.theme small{font-size:.8em;line-height:1.1}
+.theme .cast{opacity:.75}
+.theme.active{background:white;color:black}
+.theme.active img{border-color:black}
 .figure{width:1.05em;height:1.05em}
 #log span.now{background:white;color:black}
 #stepper{display:flex;gap:4px;padding-top:6px;border-top:1px solid}

@@ -14,6 +14,20 @@ Choose **Start Game**, pick a clock if you want one, then Play Computer, Two Pla
 
 [Start screen](docs/title.png) · [Perspective](docs/game.png) · [Overhead](docs/top.png) · [Highlight](docs/great.png) · [Checkmate](docs/mate.png)
 
+## Battlefields
+
+Choose a battlefield from the title screen, **View → Battlefields…**, the New Game dialog or the Battle Theater. Each one has its own army of six characters for both sides, its own landscape, battle effects and sounds. The choice is saved in the browser; online, each player sees their own choice.
+
+| Battlefield | Pawn | Knight | Bishop | Rook | Queen | King |
+|---|---|---|---|---|---|---|
+| Medieval | Footman | Knight | Bishop | Tower | Sorceress | King |
+| World War | Rifleman | Cavalry Officer | Signaller | Tank | Commander | General |
+| Animal Kingdom | Rabbit | Stallion | Owl Sage | Elephant | Lioness | Lion King |
+| Samurai | Ashigaru | Samurai | Warrior Monk | Pagoda | Onna-musha | Shogun |
+| Robots | Droid | Mech | Android | Turret | AI Queen | Emperor |
+
+Battles keep their 36 scripts, but each theme stages them its own way: lightning in the Medieval world, tracer fire and shell bursts at war, roars on the savanna, wind slashes and petals for the samurai, lasers for the robots. The finishing gags change too (a frog, a white flag, a mouse, a paper crane or a tiny bug), as do the debris and the victory fanfare.
+
 ## Publish on GitHub Pages (recommended)
 
 The game is a static site, so GitHub Pages hosts it for free, online play included.
@@ -52,8 +66,8 @@ Served over HTTPS, the game can be installed from the browser (Add to Home Scree
 ## Development
 
 - `npm run dev` starts Vite and the room server together. `npx vite preview` serves the build as a static site, which tests peer-to-peer play.
-- `npm run art` rebuilds the character reference, board, crest, app icons and [matchup matrix](docs/matrix.md).
-- `npm run preview -- strike 3 1 preview.png pnk` draws a contact sheet of poses for art review.
+- `npm run art` rebuilds the character reference, the five battlefields (public/land-*.png, public/top-*.png), crest, app icons and [matchup matrix](docs/matrix.md).
+- `npm run preview -- strike 3 1 preview.png pnk samurai` draws a contact sheet of poses for art review (the last argument picks the battlefield).
 - `npm test` checks rules, geometry, animation isolation, script uniqueness, atlas pixels and the room server's seats, origin check and creation limit.
 - `npm run build` type-checks, bundles the server's web client into dist and assembles the single-file edition.
 - `npm run verify` runs the built edition in an installed Chrome or Chromium (set CHROMIUM_PATH to choose one), starts a temporary server on port 4183 and regenerates screenshots. It exercises every timeline frame, local captures, private games, rejoining and rematches.
@@ -62,7 +76,7 @@ Served over HTTPS, the game can be installed from the browser (Add to Home Scree
 
 ### Animation and rules
 
-Figures are drawn in code by src/figures.ts. Each actor is a jointed rig (hips, knees, shoulders, elbows) built from lit volumes: limbs are capsules, heads and armor plates are ellipsoids, robes are rounded polygons. Every pixel is lit from its surface normal and then ordered-dithered to one bit. Frames are drawn on demand at twice the board resolution and at half-frame steps, so motion runs at about 20 fps. Each character has ten primary clips and three rear-facing clips. Captures cut to a battle stage with scenery, a perspective floor, letterbox bars, camera shake and an inverted flash on the decisive blow. The 36 battle scripts combine reusable action beats, effects and finishing gestures. Six king-defender scenes are exhibitions because chess ends at checkmate. The game follows chess.js automatic end conditions for repetition and the fifty-move rule, and supports draw agreements.
+Figures are drawn in code: src/sprite.ts lights and dithers the shapes, and src/figures.ts holds the shared rig and a costume per theme and role. Each actor is a jointed rig (hips, knees, shoulders, elbows) built from lit volumes: limbs are capsules, heads and armor plates are ellipsoids, robes are rounded polygons. Every pixel is lit from its surface normal and then ordered-dithered to one bit. Frames are drawn on demand at twice the board resolution and at half-frame steps, so motion runs at about 20 fps. Each character has ten primary clips and three rear-facing clips. Captures cut to a battle stage with scenery, a perspective floor, letterbox bars, camera shake and an inverted flash on the decisive blow. The 36 battle scripts combine reusable action beats, effects and finishing gestures. Six king-defender scenes are exhibitions because chess ends at checkmate. The game follows chess.js automatic end conditions for repetition and the fifty-move rule, and supports draw agreements.
 
 The server validates moves with chess.js and sends the authoritative SAN history to each player. Both clients compute the same choreography from the move. Playback speed and skipping are local, so clients can be at different frames. A new connection rebuilds the position from history. No display frame changes the game state.
 
