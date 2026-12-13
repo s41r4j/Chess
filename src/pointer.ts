@@ -19,7 +19,7 @@ export function controls(canvas:HTMLCanvasElement,state:()=>State|undefined,sele
  let drag:Drag|undefined
  const coords=(e:PointerEvent)=>{
    const b=canvas.getBoundingClientRect()
-   return {x:(e.clientX-b.left)*544/b.width,y:(e.clientY-b.top)*canvas.height/b.height}
+   return {x:(e.clientX-b.left)*544/b.width,y:(e.clientY-b.top)*544/b.width}
  }
  function clear(){press=drag=undefined;canvas.style.cursor='pointer'}
  canvas.onpointerdown=e=>{

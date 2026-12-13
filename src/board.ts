@@ -1,12 +1,12 @@
 import type {Chess,Square,Move} from 'chess.js'
-import {character,ground,line,type Ctx} from './characters'
+import {character,ground,line,RES,type Ctx} from './characters'
 import type {Art} from './assets'
 import type {Cue} from './audio'
 import {perspective} from './geometry'
 import {captureSquare} from './rules'
 import type {Timeline} from './animation'
 import type {Drag} from './pointer'
-import {duel} from './combat'
+import {duel,impact} from './combat'
 const glyphs=[
  '0e11111f111111','1e11111e11111e','0f10101010100f','1e11111111111e','1f10101e10101f','1f10101e101010','0f10101711110f','1111111f111111',
  '040c040404040e','0e11010204081f','1e01010e01011e','02060a121f0202','1f10101e01011e','0e10101e11110e','1f010204080808','0e11110e11110e'
@@ -22,6 +22,41 @@ function outline(ctx:Ctx,col:number,row:number,k:number,{across,depth}:typeof pe
    line(ctx,a[0],a[1],b[0],b[1],white,w)
  }
 }
+// The battle floor: large squares in perspective, light squares plain and dark squares
+// hatched like the board. Built once at logical resolution.
+let floorArt:HTMLCanvasElement|undefined
+function floor(){
+ if(floorArt)return floorArt
+ const w=544,h=480,c=document.createElement('canvas');c.width=w;c.height=h
+ const g=c.getContext('2d')!,img=g.createImageData(w,h)
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const d=y+7,u=(x-272)*30/d+10,v=5200/d
+   const dark=((Math.floor(u/20)+Math.floor(v/20))&1)===1
+   let white=dark?((x-y)&3)>1:(x*7+y*13)%89!==0
+   // Distant squares melt into haze; seams between squares are drawn in black.
+   if(y<14)white=y<4?((x+y)&1)===1:white||((x+y)&1)===1
+   const seam=Math.abs(((u%20)+20)%20-10)>9.6-y*.004||Math.abs(((v%20)+20)%20-10)>9.75
+   if(seam&&y>3)white=false
+   const k=(y*w+x)*4
+   img.data[k]=img.data[k+1]=img.data[k+2]=white?255:0;img.data[k+3]=255
+ }
+ g.putImageData(img,0,0)
+ return floorArt=c
+}
+export function stage(ctx:Ctx,art:Art,h:number,groundY:number,x:number,age:number){
+ const horizon=Math.round(groundY-58)
+ ctx.fillStyle='white';ctx.fillRect(0,0,544,h)
+ // Scenery from the valley, magnified and panned a little toward the duel.
+ const sx=Math.max(0,Math.min(244,x-150+age*1.5))
+ ctx.drawImage(art.land,sx,0,300,88,0,horizon-160,544,160)
+ ctx.drawImage(floor(),0,0,544,Math.max(1,h-horizon),0,horizon,544,Math.max(1,h-horizon))
+ ctx.fillStyle='black';ctx.fillRect(0,horizon-1,544,2)
+}
+function bars(ctx:Ctx,h:number,age:number){
+ const bar=age===0?64:age===1?34:18
+ ctx.fillStyle='black';ctx.fillRect(0,0,544,bar);ctx.fillRect(0,h-bar,544,bar)
+ ctx.fillStyle='white';ctx.fillRect(0,bar,544,1);ctx.fillRect(0,h-bar-1,544,1)
+}
 let cached: {game:Chess,fen:string,last?:Move}|undefined
 function lastMove(game:Chess){
  const fen=game.fen()
@@ -30,25 +65,47 @@ function lastMove(game:Chess){
 }
 export function board(ctx:Ctx,art:Art,game:Chess,anim:Timeline,tick:number,flip:boolean,sel:Square|undefined,focus:Square|undefined,play:(cue:Cue)=>void,drag?:Drag,camera=perspective,marks:Square[]=[]){
  const {point,depth,across,top}=camera
- const current=anim.current,f=anim.frame
+ const current=anim.current,f=anim.frame,sub=Math.max(0,anim.position-f)
  const finale=current?.mate&&f>=current.end
  const position=finale?current.after:current?.before??game,move=finale?undefined:current?.move
  const at=(s:Square)=>point(s,flip)
  const dest=move&&at(move.to),battle=!!(move&&current?.score&&f>=current.steps)
  const origin=move&&at(move.from)
  const dir=dest&&origin?(dest.col===0?-1:dest.col===7?1:dest.col===origin.col?(dest.col<4?-1:1):Math.sign(dest.col-origin.col)):1
+ ctx.setTransform(RES,0,0,RES,0,0)
+ const view=ctx.canvas.height/RES
  ctx.save()
  if(battle&&dest){
-   // Push in for the duel. Stay within the artwork at the board edges.
-   const h=ctx.canvas.height,age=f-current.steps
-   const z=age===0?2:age===1?2.5:3
-   const cx=Math.max(272/z,Math.min(544-272/z,dest.x-dir*22))
-   const cy=Math.max(h/(2*z),Math.min(h-h/(2*z),dest.y-(current.epic?15:23)))
-   ctx.translate(Math.round(272-cx*z),Math.round(h/2-cy*z));ctx.scale(z,z)
+   // Cut to the battle stage: scenery, a floor in perspective and letterbox bars.
+   const h=view,age=f-current.steps
+   // With FIG=.8 a zoom of 3.75 keeps each figure pixel on a whole number of screen pixels.
+   const z=age===0?2.5:age===1?3.1:3.75
+   const cx=dest.x-dir*22,cy=dest.y-(current.epic?15:23)
+   const {shake,flash}=impact(move.piece,move.captured!,age)
+   const jx=shake*(f%2?1:-1),jy=shake*.5*((f>>1)%2?1:-1)
+   const ty=Math.round(h/2-cy*z)
+   stage(ctx,art,h,ty+dest.y*z,dest.x,age)
+   ctx.translate(Math.round(272-cx*z+jx),ty+Math.round(jy));ctx.scale(z,z)
+   ctx.translate(dest.x-22*dir,dest.y);ctx.scale(dir,1)
+   if(current.epic){
+     for(let j=0;j<22;j++){
+       const a=j*6.28/22,r=42+(j*17+f*7)%29
+       const x=Math.cos(a),y=Math.sin(a)*.8
+       for(const w of [3,1])line(ctx,r*x,-22+r*y,(r+30)*x,-22+(r+30)*y,w===1,w,.5)
+     }
+   }
+   duel(ctx,art,move.piece,move.captured!,move.color,age,play,sub)
+   ctx.restore()
+   bars(ctx,h,age)
+   if(flash){
+     // The decisive blow inverts the whole picture for one frame.
+     ctx.save();ctx.globalCompositeOperation='difference';ctx.fillStyle='white';ctx.fillRect(0,0,544,h);ctx.restore()
+   }
+   return
  }
  const fallen=finale?at(position.board().flat().find(p=>p?.type==='k'&&p.color===position.turn())!.square):null
  if(fallen){
-   const {x,y}=fallen,h=ctx.canvas.height
+   const {x,y}=fallen,h=view
    const cx=Math.max(136,Math.min(408,x)),cy=Math.max(h/4,Math.min(h*.75,y-20))
    ctx.translate(272-cx*2,h/2-cy*2);ctx.scale(2,2)
  }
@@ -120,27 +177,17 @@ export function board(ctx:Ctx,art:Art,game:Chess,anim:Timeline,tick:number,flip:
  }
  if(focus&&!current){const {col,row}=at(focus);outline(ctx,col,row,2,camera)}
  if(move&&dest){
-   const start=at(move.from),t=(f+1)/current.steps
-   if(!battle){
+   const start=at(move.from),t=Math.min(1,(f+sub+1)/current.steps)
+   {
      const walk=(a:typeof start,b:typeof dest,p=move.piece,dx=0)=>{
        let x=a.x+(b.x-a.x)*t+dx*t*t,y=a.y+(b.y-a.y)*t,s=a.s+(b.s-a.s)*t
        if(dx&&a.row===b.row)y-=Math.sin(t*Math.PI)*12
        ground(ctx,x,y,s)
-       character(ctx,art,p,move.color,x,y-(p==='n'?Math.sin(t*Math.PI)*29:0),dx?dir:a.x===b.x?(a.y>b.y?1:-1):a.x>b.x?-1:1,'walk',f,s,s,0,!top&&b.row<a.row)
+       character(ctx,art,p,move.color,x,y-(p==='n'?Math.sin(t*Math.PI)*29:0),dx?dir:a.x===b.x?(a.y>b.y?1:-1):a.x>b.x?-1:1,'walk',f+sub,s,s,0,!top&&b.row<a.row)
      }
      if(f%3===0)play(move.piece==='n'?'clank':'step')
      walk(start,dest,move.piece,move.captured?-44*dir:0)
      if(rook)walk(at(rook as Square),at(((rook[0]==='a'?'d':'f')+rook[1]) as Square),'r')
-   }else{
-     ctx.translate(dest.x-22*dir,dest.y);ctx.scale(dir,1)
-     if(current.epic){
-       for(let j=0;j<22;j++){
-         const a=j*6.28/22,r=42+(j*17+f*7)%29
-         const x=Math.cos(a),y=Math.sin(a)*.8
-         for(const w of [3,1])line(ctx,r*x,-22+r*y,(r+30)*x,-22+(r+30)*y,w===1,w)
-       }
-     }
-     duel(ctx,art,move.piece,move.captured!,move.color,f-current.steps,play)
    }
  }
  ctx.restore()

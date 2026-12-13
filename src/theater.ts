@@ -1,9 +1,10 @@
 import {roles,cast,poses,type Pose,type Role} from './catalog'
-import {character,ground,line} from './characters'
+import {character,ground,line,RES} from './characters'
 import type {Art} from './assets'
 import type {Sound} from './audio'
 import {scores,duration} from './duels'
 import {duel} from './combat'
+import {stage} from './board'
 import {modal,dialog,el} from './ui'
 export function theater(art:Art,sound:Sound){
  const options=roles.map(r=>'<option value="'+r+'">'+cast[r]+'</option>').join('')
@@ -14,7 +15,7 @@ export function theater(art:Art,sound:Sound){
  <label id="versus">vs. <select id="foe" aria-label="Defender">${options}</select></label>
  <select hidden id="pose" aria-label="Pose">${poses.map(p=>'<option>'+p+'</option>').join('')}${Object.keys(art.meta.rear).map(p=>'<option value="rear-'+p+'">'+p+' (rear)</option>').join('')}</select></div>
  <h3 id="scene"></h3>
- <canvas width="240" height="114" id="stage"></canvas>
+ <canvas width="480" height="300" id="stage"></canvas>
  <div class="row"><input aria-label="Frame" id="progress" type="range" min="0" value="0"><output id="counter"></output></div>
  <div class="row"><button id="prev" aria-label="Previous frame">−1</button><button id="pause">Pause</button><button id="next" aria-label="Next frame">+1</button>
  <select aria-label="Playback speed" id="rate"><option value=".25">¼×</option><option value=".5">½×</option><option selected value="1">1×</option><option value="2">2×</option></select>
@@ -26,7 +27,7 @@ export function theater(art:Art,sound:Sound){
  let single=false,playing=true,frame=0,last=-1,now=performance.now(),length=1
  const progress=input('progress')
  const count=Object.values(art.meta.clips).concat(Object.values(art.meta.rear)).reduce((a,c)=>a+c.length,0)*roles.length*2
- el('assets').textContent=count+' frames loaded  ·  '+(poses.length+Object.keys(art.meta.rear).length)+' clips per character  ·  '+roles.flatMap(a=>Object.values(scores[a])).length+'/36 battles'
+ el('assets').textContent=count+' key frames drawn in code, with in-betweens  ·  '+(poses.length+Object.keys(art.meta.rear).length)+' clips per character  ·  '+roles.flatMap(a=>Object.values(scores[a])).length+'/36 battles'
  function paint(){
    const a=input('actor').value as Role,b=input('foe').value as Role,c=input('side').value as 'w'|'b',rear=input('pose').value.startsWith('rear-'),p=input('pose').value.replace('rear-','') as Pose
    const score=scores[a][b]
@@ -36,14 +37,15 @@ export function theater(art:Art,sound:Sound){
    el('scene').textContent=single?cast[a]+' / '+p:score[0]
    el('counter').textContent=(f+1)+' / '+length
    el('pause').textContent=playing?'Pause':'Play'
-   ctx.drawImage(art.land,152,0,240,74,0,0,240,38)
-   ctx.drawImage(art.land,152,196,240,76,0,38,240,76)
-   ctx.save();ctx.translate(120,95);ctx.scale(1.25,1.25)
-   if(single){ground(ctx,0,0,1);character(ctx,art,a,c,0,0,c==='w'?1:-1,p,f,1.22,1.22,0,rear)}
+   ctx.setTransform(RES,0,0,RES,0,0)
+   // The same stage as in-game battles, at the same pixel scale for the figures.
+   ctx.save();ctx.scale(240/544,240/544);stage(ctx,art,340,317,272,2);ctx.restore()
+   ctx.save();ctx.translate(120,140);ctx.scale(2.5,2.5)
+   if(single){ground(ctx,0,0,1);character(ctx,art,a,c,0,0,c==="w"?1:-1,p,f,1,1,0,rear)}
    else duel(ctx,art,a,b,c,f,cue=>{if(playing&&last!==f)sound.play(cue)})
    ctx.restore()
    if(input('guides').checked){
-     for(const w of [3,1]){line(ctx,0,95,239,95,w===3,w);line(ctx,120,0,120,113,w===3,w)}
+     for(const w of [3,1]){line(ctx,0,140,239,140,w===3,w);line(ctx,120,0,120,149,w===3,w)}
    }
    last=f
  }

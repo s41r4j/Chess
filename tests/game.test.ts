@@ -1,9 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
-import {PNG} from 'pngjs'
 import {Chess} from 'chess.js'
 import {roles,poses,lengths} from '../src/catalog.ts'
+import {frame,W,H} from '../src/figures.ts'
 import {scores,duration} from '../src/duels.ts'
 import {validMove,captureSquare,result} from '../src/rules.ts'
 import {Timeline} from '../src/animation.ts'
@@ -59,20 +58,20 @@ test('36 distinct timed scripts',()=>{
  }
  assert.equal(set.size,36)
 })
-test('12 rows of visible 1-bit artwork with transparent margins',()=>{
- const {data,width,height}=PNG.sync.read(readFileSync('public/court.png'))
- const frames=poses.reduce((n,p)=>n+lengths[p],0)+lengths.idle+lengths.select+lengths.walk
- assert.equal(width,96*frames);assert.equal(height,12*84)
- const count=new Uint32Array(12*frames)
- for(let j=0;j<height;j++)for(let i=0;i<width;i++){
-   let k=(i+j*width)*4
-   if(!data[k+3])continue
-   assert.equal(data[k+3],255)
-   assert.ok((data[k]===0||data[k]===255)&&data[k]===data[k+1]&&data[k]===data[k+2])
-   assert.ok(i%96>0&&i%96<95&&j%84>0&&j%84<83,'touching atlas edge at '+i+','+j)
-   count[Math.floor(j/84)*frames+Math.floor(i/96)]++
+test('every figure frame is visible 1-bit artwork with transparent margins',()=>{
+ for(const role of roles)for(const dark of [false,true])for(const pose of poses)for(let f=0;f<lengths[pose];f+=.5){
+   const px=frame(role,dark,pose,f,pose==='idle'&&f===0)
+   let visible=0
+   for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+     const k=(i+j*W)*4
+     if(!px[k+3])continue
+     assert.equal(px[k+3],255)
+     assert.ok((px[k]===0||px[k]===255)&&px[k]===px[k+1]&&px[k]===px[k+2])
+     assert.ok(i>0&&i<W-1&&j>0&&j<H-1,role+' '+pose+' '+f+' touches the frame edge at '+i+','+j)
+     visible++
+   }
+   assert.ok(visible>(pose==='fall'&&f>6?0:200),role+' '+pose+' '+f+' is nearly empty')
  }
- assert.ok(count.every(n=>n>0))
 })
 import {choose} from '../src/opponent.ts'
 test('computer plays a legal reply and recognizes immediate checkmate',()=>{

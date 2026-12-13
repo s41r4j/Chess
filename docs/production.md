@@ -10,7 +10,7 @@
 
 | Source | Artifact | Purpose |
 | --- | --- | --- |
-| tools/actors.ts | public/court.png, public/court.json | Frame atlas and anchor, clips, row and timing data |
+| src/figures.ts | Frames drawn at runtime | Rigged, lit and dithered figures for every pose |
 | tools/actors.ts | public/reference.png | Both courts in pawn, knight, bishop, rook, queen and king order |
 | tools/scenery.ts | public/valley.png, public/overhead.png, public/crest.png | Landscape and heraldry |
 | src/duels.ts | docs/matrix.md | Scores and ordered matchup index |

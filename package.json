@@ -11,6 +11,7 @@
     "art": "node --import tsx tools/actors.ts && node --import tsx tools/scenery.ts && node --import tsx tools/matrix.ts",
     "build": "tsc --noEmit && vite build && node tools/offline.mjs",
     "start": "node --import tsx server.ts",
+    "preview": "node --import tsx tools/preview.ts",
     "test": "node --import tsx --test tests/game.test.ts tests/server.test.ts",
     "verify": "node --import tsx tests/browser.ts",
     "prebuild": "node tools/engine.mjs",

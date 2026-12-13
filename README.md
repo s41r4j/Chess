@@ -49,7 +49,8 @@ For a separate static host such as Vercel, vercel.json builds the Vite frontend 
 ## Development
 
 - `npm run dev` starts Vite and the room server together.
-- `npm run art` rebuilds the reference, PNG atlas, clip metadata, board, crest and [matchup matrix](docs/matrix.md).
+- `npm run art` rebuilds the character reference, board, crest and [matchup matrix](docs/matrix.md).
+- `npm run preview -- strike 3 1 preview.png pnk` draws a contact sheet of poses for art review.
 - `npm test` checks rules, geometry, animation isolation, script uniqueness, atlas pixels and the room server's seats, origin check and creation limit.
 - `npm run build` type-checks, bundles the server's web client into dist and assembles the single-file edition.
 - `npm run verify` runs the built edition in an installed Chrome or Chromium (set CHROMIUM_PATH to choose one), starts a temporary server on port 4183 and regenerates screenshots. It exercises every timeline frame, local captures, private games, rejoining and rematches.
@@ -58,11 +59,11 @@ For a separate static host such as Vercel, vercel.json builds the Vite frontend 
 
 ### Animation and rules
 
-The shared court template draws each pose at native resolution using an orthographic pixel grid, ordered dithering and transparent margins. Each character has ten primary clips and three additional rear-facing clips at 10 fps. The 36 battle scripts combine reusable action beats, effects and finishing gestures. Six king-defender scenes are exhibitions because chess ends at checkmate. The game follows chess.js automatic end conditions for repetition and the fifty-move rule, and supports draw agreements.
+Figures are drawn in code by src/figures.ts. Each actor is a jointed rig (hips, knees, shoulders, elbows) built from lit volumes: limbs are capsules, heads and armor plates are ellipsoids, robes are rounded polygons. Every pixel is lit from its surface normal and then ordered-dithered to one bit. Frames are drawn on demand at twice the board resolution and at half-frame steps, so motion runs at about 20 fps. Each character has ten primary clips and three rear-facing clips. Captures cut to a battle stage with scenery, a perspective floor, letterbox bars, camera shake and an inverted flash on the decisive blow. The 36 battle scripts combine reusable action beats, effects and finishing gestures. Six king-defender scenes are exhibitions because chess ends at checkmate. The game follows chess.js automatic end conditions for repetition and the fifty-move rule, and supports draw agreements.
 
 The server validates moves with chess.js and sends the authoritative SAN history to each player. Both clients compute the same choreography from the move. Playback speed and skipping are local, so clients can be at different frames. A new connection rebuilds the position from history. No display frame changes the game state.
 
-In **Battle Theater**, select the two roles and army, then pause or scrub. The Sprite Viewer isolates a single clip including rear poses. Guides show the center and ground line. Frame counts report loaded artwork and scripted encounters. View the generated atlas metadata in public/court.json.
+In **Battle Theater**, select the two roles and army, then pause or scrub. The Sprite Viewer isolates a single clip including rear poses. Guides show the center and ground line. Frame counts report loaded artwork and scripted encounters. The clip table lives in src/catalog.ts.
 
 ## Engine
 

@@ -13,10 +13,24 @@ const beats:Record<Beat,[Pose,Pose,Cue?]>={
  stare:['idle','idle'],rush:['strike','hit','clash'],spin:['sweep','hit','clash'],
  bonk:['sweep','hit','clank'],quake:['strike','guard','rumble'],feint:['strike','guard','step'],salute:['cheer','cheer','chime']
 }
-export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cue:Cue)=>void){
+export const FIG=.8
+const heavy=new Set<Beat>(['clash','rush','jab','slam','bonk','spin','quake','charge'])
+// Camera shake and the decisive-blow flash for a duel frame.
+export function impact(a:Role,b:Role,frame:number){
+ const [,,...sequence]=scores[a][b]
+ const index=Math.floor(frame/5),beat=sequence[index],f=frame%5
+ const last=index===sequence.length-1
+ let shake=0
+ if(beat&&heavy.has(beat))shake=f===2?(last?4:2.5):f===3?1.2:0
+ if(beat==='quake')shake=f>=1?2:0
+ if(frame===sequence.length*5)shake=2
+ return {shake,flash:last&&f===2&&!!beat&&heavy.has(beat)}
+}
+// sub is the fraction between clock frames; it smooths motion but never changes cues.
+export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cue:Cue)=>void,sub=0){
  const [,exit,...sequence]=scores[a][b]
  const beat=sequence[Math.floor(frame/5)]
- const after=frame-sequence.length*5, f=frame%5,t=f/4,wave=Math.sin(t*Math.PI)
+ const after=frame-sequence.length*5, f=frame%5,t=Math.min(1,(f+sub)/4),wave=Math.sin(t*Math.PI)
  const [first,second,cue]=beats[beat]??['cheer','fall']
  if(cue&&f===(['clash','clank','rumble'].includes(cue)?2:0))play(cue)
  if(after===0)play(exit==='frog'?'hop':'grunt')
@@ -26,15 +40,15 @@ export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cu
    for(let j=0;j<n;j++){
      let z=j*6.28/n+frame*.4
      let dx=Math.cos(z)*r,dy=Math.sin(z)*r
-     line(ctx,a+dx*.5,b+dy*.5,a+dx,b+dy,false,3)
-     line(ctx,a+dx*.5,b+dy*.5,a+dx,b+dy,true)
+     line(ctx,a+dx*.5,b+dy*.5,a+dx,b+dy,false,3,.5)
+     line(ctx,a+dx*.5,b+dy*.5,a+dx,b+dy,true,1,.5)
    }
  }
  const bolt=(from:number,to:number)=>{
    for(let i=0;i<8;i++){
      let x=from+(to-from)*i/8,y=-22+Math.sin(i*11+frame)*5
      let u=from+(to-from)*(i+1)/8,v=-22+Math.sin((i+1)*11+frame)*5
-     line(ctx,x,y,u,v,false,3);line(ctx,x,y,u,v,true)
+     line(ctx,x,y,u,v,false,4,.5);line(ctx,x,y,u,v,true,2,.5)
    }
    arc(to,-22,8,6)
  }
@@ -68,7 +82,7 @@ export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cu
    else{angle-=impact*.17;u+=impact*4;v-=impact*2}
    for(let j=0;j<6;j++){
      const px=u+9+j*(f-1),py=-1-Math.floor((j%3)*impact*2)
-     line(ctx,px,py,px+1,py,true,3);line(ctx,px,py,px+1,py)
+     line(ctx,px,py,px+1,py,true,3,.5);line(ctx,px,py,px+1,py,false,1,.5)
    }
  }
  const pair=a+b
@@ -103,8 +117,8 @@ export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cu
    x+=t*16
  }
  if(after>=0){
-   const q=Math.min(1,after/8)
-   x+=44*Math.max(0,(after-6)/5)
+   const q=Math.min(1,(after+sub)/8)
+   x+=44*Math.max(0,(after+sub-6)/5)
    switch(exit){
      case 'bounce':v=-Math.abs(Math.sin(2*Math.PI*q))*24;u+=q*25;angle=q*4;break
      case 'tumble':u+=26*q;angle=-q*5;v=-18*q;break
@@ -128,13 +142,14 @@ export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cu
       }
    }
  }
- ground(ctx,x,0,1)
- if(after<7)ground(ctx,u,0,s)
+ // Figures are drawn at FIG scale so the larger art keeps the stage spacing of the scripts.
+ ground(ctx,x,0,FIG*.85,.5)
+ if(after<7)ground(ctx,u,0,s*FIG*.85,.5)
  if(after<8&&!(after>=0&&exit==='frog')&&!(after>2&&pair==='rn')){
   const p:Pose=after<0?second:['lift','bounce','flatten','tumble','shrink','sink'].includes(exit)?'hit':'fall'
-  character(ctx,art,b,other(c),u,v,-1,p,after<0?f:after,s,h,angle)
+  character(ctx,art,b,other(c),u,v,-1,p,(after<0?f:after)+sub,s*FIG,h*FIG,angle)
  }
- character(ctx,art,a,c,x,y,flip,after>=8?'walk':first,after<0?f:after,1,beat==='duck'?1-wave*.37:1,lean)
+ character(ctx,art,a,c,x,y,flip,after>=8?'walk':first,(after<0?f:after)+sub,FIG,FIG*(beat==='duck'?1-wave*.37:1),lean)
  // Props drawn in front of both actors, independent of atlas poses.
  if(pair==='nn'&&after>=0){
    const q=after/11
@@ -166,7 +181,7 @@ export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cu
    for(let j=0;j<9;j++){
      const t=f-1,dx=(j%5-2)*3,dy=t*3-10-(j*3)%8
      const px=(beat==='clash'?0:u-9)+t*dx,py=-22+t*dy
-     for(const w of [3,1])line(ctx,px,py,px+dx*.5,py+dy*.3,w===1,w)
+     for(const w of [3,1])line(ctx,px,py,px+dx*.5,py+dy*.3,w===1,w,.5)
    }
  }
  if((cue==='clash'||cue==='clank'||beat==='slam')&&f>=2)arc(beat==='clash'?0:beat==='parry'?x+11:u-9,-22,7+(f-2)*5,8)

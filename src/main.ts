@@ -10,6 +10,7 @@ import {settings,computerSetup,preferences,save} from './settings'
 import {advice,outstanding} from './engine'
 import Think from './think.worker?worker&inline'
 import {perspective,overhead,square} from './geometry'
+import {RES} from './characters'
 import {Link} from './network'
 import {result,side,other,validMove,type Choice,type Snapshot} from './rules'
 import {theater} from './theater'
@@ -44,9 +45,9 @@ function enter(){
 function changeView(peek=false){
  pointer.clear()
  camera=view.value.startsWith('top')||view.value==='reverse'?overhead:perspective
- const height=camera.top?468:396
- if(canvas.height!==height){
-   canvas.height=height
+ const height=(camera.top?468:396)*RES
+ if(canvas.height!==height||canvas.width!==544*RES){
+   canvas.width=544*RES;canvas.height=height
    ctx.imageSmoothingEnabled=false
  }
  document.body.classList.toggle('overhead',camera.top)
