@@ -26,7 +26,7 @@ export class Sprite{
  }
  private put(x:number,y:number,v:number){
    // Keep a clear border so the halo never touches the frame edge.
-   if(x<3||y<3||x>=W-3||y>=H-3)return
+   if(x<4||y<4||x>=W-4||y>=H-4)return
    const i=y*W+x
    this.lum[i]=v;this.on[i]=1
  }
@@ -112,26 +112,42 @@ export class Sprite{
      }
    }
  }
- // Dither to one bit, then add a light halo so dark figures read on dark squares.
- pixels(halo=2){
+ // Dither to one bit with a few clean tones (solid, 75%, 50%, 25%, none) instead
+ // of sixteen, so shading reads as drawn pixel art rather than noise. The white
+ // army is pushed brighter and the black army darker. Then every figure gets a
+ // sticker outline: a black contour hugging the silhouette and a white halo
+ // outside it, so it stands out on light squares, dark squares and busy scenery.
+ pixels(halo=2,dark=false){
    const out=new Uint8ClampedArray(new ArrayBuffer(W*H*4))
    for(let y=0;y<H;y++)for(let x=0;x<W;x++){
      const i=y*W+x
      if(!this.on[i])continue
-     const v=clamp((this.lum[i]-.12)/.72)
-     const white=v*16>bayer[(x&3)+4*(y&3)]+.5
+     let v=clamp((this.lum[i]-.12)/.72)
+     v=dark?v**.75:v**.7
+     // A sparse dot screen on the black army reads as glitter, so it goes solid.
+     let q=Math.round(v*4)*4
+     if(dark&&q===4)q=0
+     const white=q>bayer[(x&3)+4*(y&3)]
      out.set(white?[255,255,255,255]:[0,0,0,255],i*4)
    }
+   if(dark){
+     // A rim of light just inside the black army's upper-left edges models its form.
+     const on=(x:number,y:number)=>x>=0&&y>=0&&x<W&&y<H&&this.on[y*W+x]===1
+     for(let y=0;y<H;y++)for(let x=0;x<W;x++)
+       if(on(x,y)&&on(x-1,y)&&on(x,y-1)&&on(x+1,y)&&on(x,y+1)&&(!on(x-2,y)||!on(x,y-2)))out.set([255,255,255,255],(y*W+x)*4)
+   }
    if(halo){
-     const mask=this.on.slice()
+     const mask=this.on,near=(x:number,y:number,r:number)=>{
+       for(let j=-r;j<=r;j++)for(let k=-r;k<=r;k++){
+         const u=x+k,v=y+j
+         if(u>=0&&v>=0&&u<W&&v<H&&mask[v*W+u]&&k*k+j*j<=r*r+1)return true
+       }
+       return false
+     }
      for(let y=0;y<H;y++)for(let x=0;x<W;x++){
        if(mask[y*W+x])continue
-       let near=false
-       for(let j=-halo;j<=halo&&!near;j++)for(let k=-halo;k<=halo;k++){
-         const u=x+k,v=y+j
-         if(u>=0&&v>=0&&u<W&&v<H&&mask[v*W+u]&&k*k+j*j<=halo*halo+1){near=true;break}
-       }
-       if(near)out.set([255,255,255,255],(y*W+x)*4)
+       if(near(x,y,1))out.set([0,0,0,255],(y*W+x)*4)
+       else if(near(x,y,halo+1))out.set([255,255,255,255],(y*W+x)*4)
      }
    }
    return out

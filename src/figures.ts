@@ -762,7 +762,7 @@ export function frame(role:Role,dark:boolean,pose:Pose,f:number,rear=false,theme
  const spec=costumes[theme][role]
  if('machine' in spec)machine(s,spec.machine,dark,pose,f)
  else humanoid(s,spec,dark,pose,f,rear)
- px=s.pixels()
+ px=s.pixels(2,dark)
  if(pose==='fall'){
    // Dissolve in a scattered pattern.
    const cut=Math.max(0,(f-3)*2.4)

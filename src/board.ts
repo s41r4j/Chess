@@ -22,8 +22,9 @@ function outline(ctx:Ctx,col:number,row:number,k:number,{across,depth}:typeof pe
    line(ctx,a[0],a[1],b[0],b[1],white,w)
  }
 }
-// The battle floor: large squares in perspective, light squares plain and dark squares
-// hatched like the board. Built once at logical resolution.
+// The battle floor: large squares in perspective. Light squares are plain and dark
+// squares a light, even dot screen, so the fighters stay the darkest, busiest thing
+// on screen. Built once at logical resolution.
 let floorArt:HTMLCanvasElement|undefined
 function floor(){
  if(floorArt)return floorArt
@@ -32,9 +33,9 @@ function floor(){
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
    const d=y+7,u=(x-272)*30/d+10,v=5200/d
    const dark=((Math.floor(u/20)+Math.floor(v/20))&1)===1
-   let white=dark?((x-y)&3)>1:(x*7+y*13)%89!==0
+   let white=dark?!((x&1)===0&&(y&1)===0&&((x>>1)+(y>>1)&1)===0)&&!(y<60&&(x+y)%3===0):true
    // Distant squares melt into haze; seams between squares are drawn in black.
-   if(y<14)white=y<4?((x+y)&1)===1:white||((x+y)&1)===1
+   if(y<10)white=((x+y)&3)!==0
    const seam=Math.abs(((u%20)+20)%20-10)>9.6-y*.004||Math.abs(((v%20)+20)%20-10)>9.75
    if(seam&&y>3)white=false
    const k=(y*w+x)*4
@@ -43,12 +44,46 @@ function floor(){
  g.putImageData(img,0,0)
  return floorArt=c
 }
+// A fine screen of white dots laid over the scenery, so the backdrop recedes like
+// distant haze and never competes with the figures.
+let hazeArt:CanvasPattern|null|undefined
+function haze(ctx:Ctx){
+ if(hazeArt!==undefined)return hazeArt
+ const c=document.createElement('canvas');c.width=c.height=2
+ const g=c.getContext('2d')!;g.fillStyle='white';g.fillRect(0,0,1,1);g.fillRect(1,1,1,1)
+ return hazeArt=ctx.createPattern(c,'repeat')
+}
+// Whether a scenery strip has a dark sky, judged from its top rows.
+const skies=new WeakMap<CanvasImageSource,boolean>()
+function nightSky(land:HTMLImageElement|HTMLCanvasElement){
+ let dark=skies.get(land)
+ if(dark===undefined){
+   const c=document.createElement('canvas');c.width=544;c.height=4
+   const g=c.getContext('2d')!;g.drawImage(land,0,0,544,4,0,0,544,4)
+   const d=g.getImageData(0,0,544,4).data;let sum=0
+   for(let i=0;i<d.length;i+=4)sum+=d[i]
+   dark=sum/(d.length/4)<128;skies.set(land,dark)
+ }
+ return dark
+}
 export function stage(ctx:Ctx,art:Art,h:number,groundY:number,x:number,age:number){
  const horizon=Math.round(groundY-58)
  ctx.fillStyle='white';ctx.fillRect(0,0,544,h)
  // Scenery from the valley, magnified and panned a little toward the duel.
- const sx=Math.max(0,Math.min(244,x-150+age*1.5))
- ctx.drawImage(art.land,sx,0,300,88,0,horizon-160,544,160)
+ // The strip is magnified at most 2.3 times so the scenery keeps its detail; any
+ // sky left above it continues the strip's top row.
+ const tall=Math.min(200,Math.max(160,horizon)),sw=Math.round(88*544/tall)
+ const sx=Math.max(0,Math.min(544-sw,x-sw/2+age*1.5))
+ ctx.drawImage(art.land,sx,0,sw,88,0,horizon-tall,544,tall)
+ if(horizon>tall){ctx.fillStyle=nightSky(art.land)?'black':'white';ctx.fillRect(0,0,544,horizon-tall+1)}
+ const screen=haze(ctx)
+ if(screen){
+   // The screen works in device pixels, so it stays fine at any zoom.
+   const t=ctx.getTransform(),top=t.f
+   ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=screen
+   ctx.fillRect(Math.floor(t.e),Math.floor(top),Math.ceil(544*t.a),Math.ceil(horizon*t.d))
+   ctx.restore()
+ }
  ctx.drawImage(floor(),0,0,544,Math.max(1,h-horizon),0,horizon,544,Math.max(1,h-horizon))
  ctx.fillStyle='black';ctx.fillRect(0,horizon-1,544,2)
 }
@@ -78,9 +113,9 @@ export function board(ctx:Ctx,art:Art,game:Chess,anim:Timeline,tick:number,flip:
  if(battle&&dest){
    // Cut to the battle stage: scenery, a floor in perspective and letterbox bars.
    const h=view,age=f-current.steps
-   // With FIG=.8 a zoom of 3.75 keeps each figure pixel on a whole number of screen pixels.
-   const z=age===0?2.5:age===1?3.1:3.75
-   const cx=dest.x-dir*22,cy=dest.y-(current.epic?15:23)
+   // With FIG=.8 a zoom of 5 keeps each figure pixel on a whole number of screen pixels.
+   const z=age===0?3:age===1?4:5
+   const cx=dest.x-dir*22,cy=dest.y-(current.epic?20:26)
    const {shake,flash}=impact(move.piece,move.captured!,age)
    const jx=shake*(f%2?1:-1),jy=shake*.5*((f>>1)%2?1:-1)
    const ty=Math.round(h/2-cy*z)
