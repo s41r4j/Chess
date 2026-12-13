@@ -36,7 +36,6 @@ let marks:Square[]=[],hintText='',hintSerial=0
 const shown=()=>reviewGame??game
 const art=await assets(isTheme(preferences.theme)?preferences.theme:'medieval')
 sound.voice=art.theme
-el('themeName').textContent=themes.find(t=>t.id===art.theme)!.name
 // Swaps the whole army, battlefield and sound set. Purely local: an opponent online keeps their own.
 async function chooseTheme(id:ThemeId){
  if(id===art.theme)return
@@ -45,7 +44,6 @@ async function chooseTheme(id:ThemeId){
  for(const b of document.querySelectorAll<HTMLElement>('[data-action^="theme-"]'))b.classList.toggle('active',b.dataset.action==='theme-'+id)
  const pick=document.getElementById('themePick') as HTMLSelectElement|null
  if(pick)pick.value=id
- el('themeName').textContent=themes.find(t=>t.id===id)!.name
  sound.play('clash');paint()
 }
 const themeOptions=()=>themes.map(t=>'<option value="'+t.id+'">'+t.name+'</option>').join('')

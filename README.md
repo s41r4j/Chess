@@ -16,7 +16,7 @@ Choose **Start Game**, pick a clock if you want one, then Play Computer, Two Pla
 
 ## Battlefields
 
-Choose a battlefield from the title screen, **View → Battlefields…**, the New Game dialog or the Battle Theater. Each one has its own army of six characters for both sides, its own landscape, battle effects and sounds. The choice is saved in the browser; online, each player sees their own choice.
+Choose a battlefield from **View → Battlefields…**, the New Game dialog or the Battle Theater. Each one has its own army of six characters for both sides, its own landscape, battle effects and sounds. The choice is saved in the browser; online, each player sees their own choice.
 
 | Battlefield | Pawn | Knight | Bishop | Rook | Queen | King |
 |---|---|---|---|---|---|---|
@@ -26,7 +26,17 @@ Choose a battlefield from the title screen, **View → Battlefields…**, the Ne
 | Samurai | Ashigaru | Samurai | Warrior Monk | Pagoda | Onna-musha | Shogun |
 | Robots | Droid | Mech | Android | Turret | AI Queen | Emperor |
 
-Battles keep their 36 scripts, but each theme stages them its own way: lightning in the Medieval world, tracer fire and shell bursts at war, roars on the savanna, wind slashes and petals for the samurai, lasers for the robots. The finishing gags change too (a frog, a white flag, a mouse, a paper crane or a tiny bug), as do the debris and the victory fanfare.
+Each battlefield fights in its own style. The 36 battle scripts are shared, but every theme swaps their moves for its own:
+
+| Battlefield | Fighting style | Finishing move |
+|---|---|---|
+| Medieval | Sword clashes, shield bashes, lightning spells | Frog, ghost, tumbling armour |
+| World War | Rifle volleys, bayonet charges, thrown grenades, artillery shells, ducking under fire | Blown sky-high by an explosion |
+| Animal Kingdom | Bites, pounces, head-butts, stomps, roars, stampedes and the dust-cloud brawl | The loser runs off in a panic |
+| Samurai | Quick-draw cuts that pass straight through, locked blades, leaping strikes, whirlwind and wind slashes | A clean diagonal cut that slides apart |
+| Robots | Rocket fists, teleport strikes, energy sabres, force fields, lasers and EMP bursts | Glitches apart into scan lines and bolts |
+
+Debris, gags, sounds and the victory fanfare change with the theme too.
 
 ## Publish on GitHub Pages (recommended)
 
