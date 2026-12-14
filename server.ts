@@ -10,12 +10,18 @@ const key=()=>randomBytes(18).toString('base64url')
 class Room {
  match:Match
  sockets=new Map<string,WebSocket>()
+ watchers=new Set<WebSocket>() // spectators: they receive the game and cannot act
  updated=Date.now()
  constructor(public id:string,time?:TimeControl){this.match=new Match(id,key,time)}
  socketOf(c:Color){return this.sockets.get(this.match.tokens[c])}
  sync(){
    this.updated=Date.now()
+   this.match.watchers=this.watchers.size
    for(const seat of ['w','b'] as const)this.socketOf(seat)?.send(JSON.stringify(this.match.snapshot(seat)))
+   if(this.watchers.size){
+     const view=JSON.stringify(this.match.watch())
+     for(const ws of this.watchers)ws.send(view)
+   }
  }
 }
 function timeControl(t:any):TimeControl|undefined{
@@ -81,7 +87,7 @@ setInterval(()=>{for(const ws of wss.clients){
  else{waiting.add(ws);ws.ping()}
 }},20000).unref()
 wss.on('connection',(ws:WebSocket,ip:string)=>{
- let room:Room|undefined,token=''
+ let room:Room|undefined,token='',watching=false
  ws.on('pong',()=>waiting.delete(ws))
  ws.on('error',()=>ws.terminate())
  ws.on('message',raw=>{
@@ -98,13 +104,17 @@ wss.on('connection',(ws:WebSocket,ip:string)=>{
        }else return ws.close(4001,'Invalid request')
        const match=room.match
        const seat=msg.type==='create'?'w':match.seat(typeof msg.token==='string'?msg.token:undefined)
-       if(!seat){room=undefined;return ws.close(4001,'Both seats are taken')}
+       if(!seat){
+         // Both seats are taken: a newcomer joins the audience instead.
+         if(msg.type!=='join'||room.watchers.size>=20){room=undefined;return ws.close(4001,'Both seats are taken')}
+         watching=true;room.watchers.add(ws);room.sync();return
+       }
        token=match.tokens[seat]
        room.sockets.get(token)?.close(4001,'Seat resumed in another window')
        room.sockets.set(token,ws)
        match.arrive(seat)
      }else{
-       if(room.sockets.get(token)!==ws)return
+       if(watching||room.sockets.get(token)!==ws)return
        const seat=room.match.seatOf(token)
        if(!seat||!room.match.play(seat,msg))return
      }
@@ -113,6 +123,7 @@ wss.on('connection',(ws:WebSocket,ip:string)=>{
  })
  ws.on('close',()=>{
    waiting.delete(ws)
+   if(room&&watching){room.watchers.delete(ws);room.sync();return}
    if(!room||room.sockets.get(token)!==ws)return
    room.sockets.delete(token)
    const seat=room.match.seatOf(token)

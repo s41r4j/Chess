@@ -1,11 +1,11 @@
-// Procedural 1-bit figures. Each actor is an articulated rig of lit volumes:
+// Procedural pixel figures. Each actor is an articulated rig of lit volumes:
 // limbs are capsules, heads and plates are ellipsoids, robes are rounded polygons.
-// Every pixel gets a light value from its surface normal, then an ordered dither
-// turns it into black or white. Frames are drawn at twice the board resolution
+// Every pixel gets a light value from its surface normal, then a material ramp or ordered dither
+// sets the color. Frames are drawn at twice the board resolution
 // and at fractional times, so motion can be smoother than the 10 fps game clock.
 
 export const W=192,H=192,AX=84,AY=154
-export type Mat={a:number,s:number,k:number,r:number}
+export type Mat={a:number,s:number,k:number,r:number,dye?:number[]}
 type V3=[number,number,number]
 const L=((v:V3)=>{const n=Math.hypot(...v);return v.map(c=>c/n) as V3})([-.6,-.62,.5])
 const bayer=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5]
@@ -13,6 +13,7 @@ export const clamp=(v:number,a=0,b=1)=>Math.max(a,Math.min(b,v))
 
 export class Sprite{
  lum=new Float32Array(W*H)
+ hue=new Uint32Array(W*H)
  on=new Uint8Array(W*H)
  edge=1.25
  k=1.3 // figure scale
@@ -24,11 +25,17 @@ export class Sprite{
    if(this.tex)v*=this.tex(x,y)
    return v
  }
- private put(x:number,y:number,v:number){
+ private put(x:number,y:number,v:number,mat?:Mat){
    // Keep a clear border so the halo never touches the frame edge.
    if(x<4||y<4||x>=W-4||y>=H-4)return
    const i=y*W+x
    this.lum[i]=v;this.on[i]=1
+   if(mat?.dye){
+     const scale=mat.dye
+     const shade=v/(mat.a+.0001)
+     const value=shade>1.35?4:clamp(Math.floor((shade-.4)*4.15+bayer[(x&3)+4*(y&3)]/32),0,3)
+     this.hue[i]=scale[value]??scale[0]
+   }else this.hue[i]=v>.78?0xffefc5:v>.42?0x7586ad:v>.2?0x37365a:0x090a21
  }
  // Solid strokes for details such as visor slits and trims.
  line(x:number,y:number,u:number,v:number,value=0,width=1){
@@ -58,7 +65,7 @@ export class Sprite{
      const q=d/rr,nx=ox/rr,ny=oy/rr
      const v=this.light(x,y,[nx,ny,Math.sqrt(Math.max(0,1-q*q))],m)
      // Thin shafts stay solid; a dither would break them into dots.
-     this.put(x,y,rr<2.4?(v>.45?1:0):v)
+     this.put(x,y,m.dye?v:rr<2.4?(v>.45?1:0):v,m)
    }
  }
  // An ellipsoid rotated by angle, used for heads, helmets, pauldrons and fists.
@@ -72,7 +79,7 @@ export class Sprite{
      if((1-Math.sqrt(q))*Math.min(rx,ry)<this.edge){this.put(x,y,outline);continue}
      let nu=u/rx*(1-flat),nv=v/ry*(1-flat)
      const nz=Math.sqrt(Math.max(0,1-nu*nu-nv*nv))
-     this.put(x,y,this.light(x,y,[nu*c-nv*s,nu*s+nv*c,nz],m))
+     this.put(x,y,this.light(x,y,[nu*c-nv*s,nu*s+nv*c,nz],m),m)
    }
  }
  // A filled polygon. round bends the normal across each row, like cloth over a body.
@@ -108,7 +115,7 @@ export class Sprite{
        if(!inside(x+.5,y+.5))continue
        if(edgeDist(x+.5,y+.5)<this.edge){this.put(x,y,outline);continue}
        const nx=clamp((x-mid)/half*round,-.97,.97),ny=tilt
-       this.put(x,y,this.light(x,y,[nx,ny,Math.sqrt(Math.max(0,1-nx*nx-ny*ny))],m))
+       this.put(x,y,this.light(x,y,[nx,ny,Math.sqrt(Math.max(0,1-nx*nx-ny*ny))],m),m)
      }
    }
  }
@@ -117,11 +124,16 @@ export class Sprite{
  // army is pushed brighter and the black army darker. Then every figure gets a
  // sticker outline: a black contour hugging the silhouette and a white halo
  // outside it, so it stands out on light squares, dark squares and busy scenery.
- pixels(halo=2,dark=false){
+ pixels(halo=2,dark=false,color=false){
    const out=new Uint8ClampedArray(new ArrayBuffer(W*H*4))
    for(let y=0;y<H;y++)for(let x=0;x<W;x++){
      const i=y*W+x
      if(!this.on[i])continue
+     if(color){
+       const rgb=this.hue[i]
+       out.set([rgb>>16,(rgb>>8)&255,rgb&255,255],4*i)
+       continue
+     }
      let v=clamp((this.lum[i]-.12)/.72)
      v=dark?v**.75:v**.7
      // A sparse dot screen on the black army reads as glitter, so it goes solid.
@@ -130,24 +142,26 @@ export class Sprite{
      const white=q>bayer[(x&3)+4*(y&3)]
      out.set(white?[255,255,255,255]:[0,0,0,255],i*4)
    }
-   if(dark){
+   if(dark&&!color){
      // A rim of light just inside the black army's upper-left edges models its form.
      const on=(x:number,y:number)=>x>=0&&y>=0&&x<W&&y<H&&this.on[y*W+x]===1
      for(let y=0;y<H;y++)for(let x=0;x<W;x++)
        if(on(x,y)&&on(x-1,y)&&on(x,y-1)&&on(x+1,y)&&on(x,y+1)&&(!on(x-2,y)||!on(x,y-2)))out.set([255,255,255,255],(y*W+x)*4)
    }
    if(halo){
-     const mask=this.on,near=(x:number,y:number,r:number)=>{
-       for(let j=-r;j<=r;j++)for(let k=-r;k<=r;k++){
-         const u=x+k,v=y+j
-         if(u>=0&&v>=0&&u<W&&v<H&&mask[v*W+u]&&k*k+j*j<=r*r+1)return true
+     // Expand only from silhouette edges. Most of a frame is transparent.
+     const mask=this.on,r=color?2:halo+1
+     const contour=color?[8,9,32,255]:[0,0,0,255]
+     const rim=color?(dark?[255,154,113,255]:[212,247,255,255]):[255,255,255,255]
+     for(let i=0;i<mask.length;i++){
+       if(!mask[i]||mask[i-1]&&mask[i+1]&&mask[i-W]&&mask[i+W]&&
+         mask[i-W-1]&&mask[i-W+1]&&mask[i+W-1]&&mask[i+W+1])continue
+       for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+         const j=i+dy*W+dx,d=dx*dx+dy*dy
+         if(mask[j]||d>r*r+1)continue
+         if(d<=2)out.set(contour,4*j)
+         else if(!out[j*4+3])out.set(rim,4*j)
        }
-       return false
-     }
-     for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-       if(mask[y*W+x])continue
-       if(near(x,y,1))out.set([0,0,0,255],(y*W+x)*4)
-       else if(near(x,y,halo+1))out.set([255,255,255,255],(y*W+x)*4)
      }
    }
    return out

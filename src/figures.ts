@@ -1,8 +1,9 @@
 // Figures for every theme. One articulated rig drives all humanoid actors; each theme
 // dresses it with a costume per role (build, materials, head, chest, weapon, shield and
 // whatever trails behind). Rooks may instead be machines: towers, pagodas, tanks, turrets.
-// Frames are drawn on demand, lit, and dithered to one bit by Sprite (src/sprite.ts).
+// Frames are drawn on demand, lit, and palette shaded by Sprite (src/sprite.ts).
 import {lengths,type Pose,type Role} from './catalog'
+import {dyes} from "./palette"
 import {Sprite,W,H,AX,AY,clamp,type Mat} from './sprite'
 export {W,H,AX,AY}
 
@@ -138,7 +139,7 @@ const mark=(x:X)=>x.dark?x.c.paper:x.ink
 function face(x:X,{nose=true,mouth=true,brow=false}={}){
  const {s,ink}=x,{x:hx,y:hy}=x.head
  if(x.rear)return
- s.dot(hx+3,hy,ink);s.dot(hx+3,hy+1,ink)
+ s.line(hx+2,hy,hx+4.5,hy,x.c.paper,2);s.line(hx+4,hy,hx+4,hy+1,ink,1.5)
  if(brow)s.line(hx+2,hy-2,hx+4,hy-2,ink)
  if(nose)s.line(hx+5,hy+1,hx+6,hy+3,ink)
  if(mouth)s.line(hx+2,hy+5,hx+4,hy+5,ink)
@@ -254,7 +255,7 @@ function roundShield(x:X,{rim='wood' as MatKey,face='cloth' as MatKey,sign=true}
 function kiteShield(x:X,{inner,sign=true}:{inner?:Mat,sign?:boolean}={}){
  const {s,c,ink,dark}=x,sx=x.armF.hx+3,sy=x.armF.hy-3
  s.poly([sx-8,sy-10,sx+8,sy-10,sx+9,sy-2,sx+5,sy+8,sx,sy+14,sx-5,sy+8,sx-9,sy-2],c.steel,.55,ink)
- s.poly([sx-5.5,sy-7.5,sx+5.5,sy-7.5,sx+6.3,sy-2,sx+3.2,sy+6,sx,sy+10.5,sx-3.2,sy+6,sx-6.3,sy-2],inner??(dark?c.cloth:{a:.7,s:.1,k:3,r:0}),.4,ink)
+ s.poly([sx-5.5,sy-7.5,sx+5.5,sy-7.5,sx+6.3,sy-2,sx+3.2,sy+6,sx,sy+10.5,sx-3.2,sy+6,sx-6.3,sy-2],inner??c.cloth,.4,ink)
  if(sign)emblem(s,sx,sy-.5,dark,1.2,mark(x))
 }
 
@@ -281,8 +282,8 @@ function medals(x:X,n=3){
 }
 function cape(x:X,{ermine=false,len=-3}={}){
  const {s,c,ink,R,hy}=x,fl=R.flow,top=x.at(-4,2)
- s.poly([top[0]+5,top[1],top[0]-4,top[1]+2,top[0]-12-fl,hy+12,top[0]-15-fl*1.5,len,top[0]-2,len+2,top[0]+6,hy+6],c.cloth,.7,ink)
- if(ermine)for(let i=0;i<6;i++)s.dot(top[0]-11-fl+i*2.2,len-1-(i%2)*1.5,mark(x))
+ s.poly([top[0]+5,top[1],top[0]-4,top[1]+2,top[0]-15-fl,hy+9,top[0]-22-fl*1.5,len,top[0]-2,len+2,top[0]+6,hy+6],c.cloth,.7,ink)
+ if(ermine)for(let i=0;i<6;i++)s.dot(top[0]-17-fl+i*2.3,len-1-(i%2)*1.5,mark(x))
 }
 function longHair(x:X,mat:MatKey='hair'){
  const {s,c,ink,R}=x,{x:hx,y:hy,r}=x.head
@@ -300,17 +301,17 @@ function crown(x:X,tall=false){
  const {s,c,ink}=x,{x:hx,y:hy,r}=x.head,b=hy-r+(tall?1:2)
  if(tall){
    s.poly([hx-6,b,hx+6,b,hx+7,b-10,hx+4,b-5,hx+2,b-12,hx,b-6,hx-2,b-12,hx-4,b-5,hx-7,b-10],c.trim,.7,ink)
-   s.ellipse(hx,b-3,1.4,1.4,c.light,0,ink)
+   s.capsule(hx-6,b-2,hx+6,b-2,1.8,1.8,c.trim,ink);s.ellipse(hx,b-3,2.2,2.2,c.light,0,ink)
  }else{
    s.poly([hx-7,b,hx+7,b,hx+7,b-7,hx+4,b-4,hx+2,b-9,hx,b-4,hx-2,b-9,hx-4,b-4,hx-7,b-7],c.trim,.7,ink)
-   for(const i of [-4,0,4])s.ellipse(hx+i*.9,b-9+(i?0:-1),1.5,1.5,c.trim,0,ink)
-   s.line(hx-7,b,hx+7,b,ink,1)
+   for(const i of [-4,0,4])s.ellipse(hx+i*1.3,b-9+(i?0:-1),2.1,2.1,c.trim,0,ink)
+   s.capsule(hx-7,b,hx+7,b,1.7,1.7,c.trim,ink);s.ellipse(hx,b-2,2,2,c.glow)
  }
 }
 function beard(x:X,white=true){
  if(x.rear)return
  const {s,ink}=x,{x:hx,y:hy}=x.head
- s.poly([hx-1,hy+1,hx+6,hy+1,hx+5,hy+8,hx+1,hy+11,hx-3,hy+6],white&&!x.dark||!white&&x.dark?{a:.95,s:.05,k:3,r:0}:{a:.5,s:.05,k:3,r:0},.6,ink)
+ s.poly([hx-3,hy+1,hx+7,hy+1,hx+8,hy+9,hx+4,hy+14,hx-3,hy+6],white&&!x.dark||!white&&x.dark?{a:.95,s:.05,k:3,r:0}:{a:.5,s:.05,k:3,r:0},.6,ink)
  s.dot(hx+3,hy-1,ink);s.line(hx+5,hy,hx+6,hy+2,ink)
 }
 function moustache(x:X){
@@ -330,17 +331,20 @@ function peakedCap(x:X,{badge=true,big=false}={}){
 type Machine={machine:'castle'|'pagoda'|'tank'|'turret'}
 const costumes:Record<ThemeId,Record<Role,Spec|Machine>>={
  medieval:{
-  p:{build:builds.small,style:'thrust',leg:'cloth',torso:'cloth',arm:'cloth',hand:'skin',boot:'hair',
+  p:{build:builds.small,style:'thrust',leg:'cloth',torso:'cloth',arm:'cloth',hand:'skin',boot:'leather',
    chest:x=>{for(let i=-2;i<=2;i++){const [ax,ay]=x.at(i*3,5);x.s.line(ax,ay,x.hx+i*3,x.hy-3,x.dark?.3:.6,1)};belt(x,{buckle:false})},
-   head:x=>{skull(x);face(x);const {x:hx,y:hy,r,tilt}=x.head;x.s.ellipse(hx,hy-3,r+.5,r-1.5,x.c.steel,tilt,x.ink);x.s.ellipse(hx,hy-1.5,r+5,2.4,x.c.steel,tilt,x.ink,.3)},
+   head:x=>{skull(x);face(x);const {x:hx,y:hy,r,tilt}=x.head
+     x.s.ellipse(hx,hy-5,r+.5,r-1.5,x.c.steel,tilt,x.ink)
+     x.s.ellipse(hx,hy-2.6,r+5,2.1,x.c.steel,tilt,x.ink,.3)
+     x.s.ellipse(hx,hy-5,1.8,1.8,x.c.trim)},
    weapon:x=>polearm(x),shield:x=>roundShield(x)},
   n:{build:builds.hero,style:'swing',leg:'steel',torso:'steel',arm:'steel',hand:'steel',boot:'steel',knees:true,pauldrons:true,
    chest:x=>plateChest(x),
    head:x=>{
      const {s,c,ink,R}=x,{x:hx,y:hy,r}=x.head,fl=R.flow
-     s.poly([hx-2,hy-r,hx-8-fl,hy-r-6,hx-18-fl*2,hy-r-1,hx-20-fl*2.5,hy-r+7,hx-11-fl,hy-r+4,hx-4,hy-r+4],c.hair,.6,ink)
+     s.poly([hx-2,hy-r,hx-10-fl,hy-r-11,hx-19-fl*2,hy-r-5,hx-25-fl*2.5,hy-r+9,hx-11-fl,hy-r+4,hx-4,hy-r+4],c.cloth,.6,ink)
      s.poly([hx-r,hy-r+2,hx-r+3,hy-r-1,hx+r-2,hy-r-1,hx+r,hy-r+3,hx+r,hy+r-1,hx-r+1,hy+r-1],c.steel,.85,ink)
-     if(!x.rear){s.line(hx+1,hy-2,hx+r,hy-2,ink,2);s.line(hx+4,hy-r,hx+4,hy+r-2,x.dark?.9:.4,1);for(let i=0;i<3;i++)s.dot(hx+3+i*2,hy+3,ink)}
+     if(!x.rear){s.line(hx-2,hy-2,hx+r,hy-2,ink,3);s.line(hx+2,hy-2,hx+6,hy-2,c.paper,1);s.line(hx+4,hy-r,hx+4,hy+r-2,x.dark?.9:.4,1);for(let i=0;i<3;i++)s.dot(hx+3+i*2,hy+3,ink)}
      else s.line(hx-r+2,hy,hx+r-2,hy,x.dark?.6:.5,1)
    },
    weapon:x=>blade(x),shield:x=>kiteShield(x)},
@@ -350,7 +354,7 @@ const costumes:Record<ThemeId,Record<Role,Spec|Machine>>={
      s.line(hx+3,hy-4,hx+3,hy+4,ink,1);s.line(hx,hy-1,hx+6,hy-1,ink,1)},
    head:x=>{skull(x);face(x);const {s,c,ink}=x,{x:hx,y:hy,r}=x.head,top=hy-r-14
      s.poly([hx-6,hy-3,hx+6,hy-3,hx+5,top+6,hx+1,top,hx-1,top+3,hx-5,top+6],c.cloth,.85,ink)
-     s.line(hx+.5,top+4,hx+.5,hy-5,x.dark?c.paper:ink,1);s.line(hx-2,top+9,hx+3,top+9,x.dark?c.paper:ink,1);s.line(hx-6,hy-3,hx+6,hy-3,c.trim.a,2)},
+     s.line(hx+.5,top+4,hx+.5,hy-5,x.dark?c.paper:ink,1);s.line(hx-2,top+9,hx+3,top+9,x.dark?c.paper:ink,1);s.capsule(hx-6,hy-3,hx+6,hy-3,1.6,1.6,c.trim)},
    weapon:x=>staff(x)},
   r:{machine:'castle'},
   q:{build:builds.slim,style:'staff',leg:'cloth',torso:'cloth',arm:'cloth',hand:'skin',boot:'hair',robe:{hem:17,lines:true},
@@ -570,8 +574,8 @@ const costumes:Record<ThemeId,Record<Role,Spec|Machine>>={
  }
 }
 
-function humanoid(s:Sprite,spec:Spec,dark:boolean,pose:Pose,f:number,rear:boolean){
- const c=palette(dark),B=spec.build,R=rig(spec.style,pose,f),ink=c.ink
+function humanoid(s:Sprite,spec:Spec,dark:boolean,pose:Pose,f:number,rear:boolean,c:Pal){
+ const B=spec.build,R=rig(spec.style,pose,f),ink=c.ink
  const robe=spec.robe
  const legLen=B.thigh+B.shin
  const hx=R.dx,hy=-legLen+1+R.bob
@@ -601,6 +605,12 @@ function humanoid(s:Sprite,spec:Spec,dark:boolean,pose:Pose,f:number,rear:boolea
  const sleeve=robe?c.cloth:c[spec.arm]
  const hand=(a:typeof x.armN,big=false)=>s.ellipse(a.hx,a.hy,big?4.5:2.4,big?4:2.4,c[spec.hand],0,ink)
  const shieldNow=()=>spec.shield?.(x)
+ // Keep the coat of arms visible at rest, with the elbow tucked behind it.
+ if(pose==='idle'&&spec.shield){
+   x.armF.hx=hx-B.chest-4
+   x.armF.hy=hy-5
+   R.shield=1
+ }
  // Far side first
  spec.back?.(x)
  if(!robe)drawLeg(0)
@@ -614,7 +624,7 @@ function humanoid(s:Sprite,spec:Spec,dark:boolean,pose:Pose,f:number,rear:boolea
    const [l0x,l0y]=at(-B.chest+1,6),[r0x,r0y]=at(B.chest-1,6)
    s.poly([l0x,l0y,r0x,r0y,hx+B.waist+2,hy,hx+hem+sway,-1,hx+hem*.3+sway,1,hx-hem*.4+sway,1,hx-hem+sway,-1,hx-B.waist-2,hy],c[robe.mat??'cloth'],.9,ink)
    if(robe.lines!==false)for(let i=-2;i<=2;i++)s.line(hx+i*3.5,hy+6,hx+i*(hem/2.6)+sway,-3,dark?.35:.55,1)
-   s.line(hx-hem+sway+1,-2,hx+hem+sway-1,-2,c.trim.a,2)
+   s.capsule(hx-hem+sway+1,-2,hx+hem+sway-1,-2,1.5,1.5,c.trim)
  }else drawLeg(1)
  s.capsule(hx,hy-2,nx,ny+B.chest*.6,B.waist,B.chest,c[spec.torso],ink)
  spec.chest?.(x)
@@ -629,8 +639,8 @@ function humanoid(s:Sprite,spec:Spec,dark:boolean,pose:Pose,f:number,rear:boolea
 }
 
 // Machines that stand in for rooks.
-function machine(s:Sprite,kind:Machine['machine'],dark:boolean,pose:Pose,f:number){
- const c=palette(dark),ink=c.ink,R=rig('swing',pose,f)
+function machine(s:Sprite,kind:Machine['machine'],dark:boolean,pose:Pose,f:number,c:Pal){
+ const ink=c.ink,R=rig('swing',pose,f)
  const live=pose!=='idle'&&pose!=='fall'
  if(kind==='tank')return tank(s,c,pose,f,R)
  const lift=live?9:0,x=R.dx*.8,base=-lift+R.bob*.6,lean=R.lean*.5
@@ -692,6 +702,8 @@ function machine(s:Sprite,kind:Machine['machine'],dark:boolean,pose:Pose,f:numbe
    s.poly([x-19,top+12,x+19,top+12,x+19,top+3,x-19,top+3],c.stone,.9,ink)
    for(let i=-2;i<=2;i++)s.poly([x+i*8-3,top+4,x+i*8+3,top+4,x+i*8+3,top-4,x+i*8-3,top-4],c.stone,.7,ink)
    s.poly([x+2,top+18,x+8,top+18,x+8,top+32,x+2,top+32],c.dark,.1,ink)
+   s.poly([x-11,top+14,x-2,top+14,x-2,top+34,x-6,top+31,x-11,top+34],c.cloth,.6,ink)
+   s.ellipse(x-6,top+20,2.6,3,c.trim,0,ink)
    if(live&&pose!=='hit'){s.dot(x+4,top+22,c.paper);s.dot(x+6,top+22,c.paper);s.dot(x+4,top+23,c.paper);s.dot(x+6,top+23,c.paper)}
    if(pose==='hit'){s.line(x+3,top+21,x+7,top+24,c.paper,1);s.line(x+7,top+21,x+3,top+24,c.paper,1)}
  }
@@ -754,21 +766,25 @@ function tank(s:Sprite,c:Pal,pose:Pose,f:number,R:Rig){
 
 const cache=new Map<string,Uint8ClampedArray<ArrayBuffer>>()
 // Renders one frame as RGBA pixels. f may be fractional for in-between frames.
-export function frame(role:Role,dark:boolean,pose:Pose,f:number,rear=false,theme:ThemeId=current){
- const key=theme+role+dark+pose+f+rear
+export function frame(role:Role,dark:boolean,pose:Pose,f:number,rear=false,theme:ThemeId=current,color=false){
+ const key=theme+color+role+dark+pose+f+rear
  let px=cache.get(key)
  if(px)return px
  const s=new Sprite()
- const spec=costumes[theme][role]
- if('machine' in spec)machine(s,spec.machine,dark,pose,f)
- else humanoid(s,spec,dark,pose,f,rear)
- px=s.pixels(2,dark)
+ const spec=costumes[theme][role],c=palette(dark)
+ if(color){
+   const ramps=dyes(theme,role,dark)
+   for(const key of Object.keys(ramps) as MatKey[])(c[key] as Mat).dye=ramps[key]
+ }
+ if('machine' in spec)machine(s,spec.machine,dark,pose,f,c)
+ else humanoid(s,spec,dark,pose,f,rear,c)
+ px=s.pixels(2,dark,color)
  if(pose==='fall'){
    // Dissolve in a scattered pattern.
    const cut=Math.max(0,(f-3)*2.4)
    for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(((x>>1)*13+(y>>1)*31)%17<cut)px[(y*W+x)*4+3]=0
  }
- if(cache.size>4000)cache.clear()
+ if(cache.size>550)cache.clear()
  cache.set(key,px)
  return px
 }

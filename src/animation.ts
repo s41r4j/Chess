@@ -1,9 +1,10 @@
 import {Chess,type Move} from 'chess.js'
-import {scores,duration} from './duels'
-export function clip(move:Move){
+import {figureTheme} from './figures'
+import {script,duration} from './duels'
+export function clip(move:Move,battles=true){
  const steps=5+Math.max(Math.abs(move.to.charCodeAt(0)-move.from.charCodeAt(0)),Math.abs(+move.to[1]-+move.from[1]))
- const score=move.captured?scores[move.piece][move.captured]:null
- const mate=move.san.endsWith('#'),end=steps+(score?duration(score):0)
+ const score=battles&&move.captured?script(figureTheme(),move.piece,move.captured):null
+ const mate=battles&&move.san.endsWith('#'),end=steps+(score?duration(score):0)
  return {move,before:new Chess(move.before),after:new Chess(move.after),steps,score,end,mate,epic:mate,length:end+(mate?19:0)}
 }
 export class Timeline{
@@ -13,9 +14,9 @@ export class Timeline{
  speed=1
  get current(){return this.queue[0]}
  get frame(){return Math.floor(this.position)}
- add(move:Move){
+ add(move:Move,battles=true){
    if(!this.speed)return
-   const c=clip(move)
+   const c=clip(move,battles)
    this.queue.push(c)
    return c
  }

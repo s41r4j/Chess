@@ -1,8 +1,9 @@
+import {signature} from './signatures'
 import type {Color} from 'chess.js'
 import type {Art} from './assets'
 import type {Pose,Role} from './catalog'
-import {character,line,ground,type Ctx} from './characters'
-import {scores,type Beat,type Exit} from './duels'
+import {character,line,ground,colored,type Ctx} from './characters'
+import {script,type Beat,type Special,type Action} from './duels'
 import type {Cue} from './audio'
 import {other} from './rules'
 import {figureTheme,type ThemeId} from './figures'
@@ -42,20 +43,6 @@ const beats:Record<Beat,[Pose,Pose,Cue?]>={
  stare:['idle','idle'],rush:['strike','hit','clash'],spin:['sweep','hit','clash'],
  bonk:['sweep','hit','clank'],quake:['strike','guard','rumble'],feint:['strike','guard','step'],salute:['cheer','cheer','chime']
 }
-// Each battlefield fights in its own style: the shared scripts name generic beats,
-// and a theme swaps them for its own moves. Unlisted beats keep the classic staging.
-type Special='fire'|'bayonet'|'grenade'|'incoming'|'shell'|'advance'
- |'bite'|'pounce'|'tussle'|'stomp'|'roar'|'headbutt'|'stampede'
- |'iai'|'lock'|'whirl'|'leap'|'wind'|'dash'
- |'rocket'|'blink'|'saber'|'shield'|'emp'|'boost'
-type Move=Beat|Special
-const styles:Record<ThemeId,Partial<Record<Beat,Special>>>={
- medieval:{},
- war:{jab:'fire',spin:'fire',rush:'bayonet',bonk:'bayonet',cast:'grenade',reflect:'grenade',hex:'incoming',duck:'incoming',quake:'shell',slam:'shell',charge:'advance'},
- wild:{jab:'bite',rush:'pounce',slam:'pounce',clash:'tussle',spin:'tussle',quake:'stomp',cast:'roar',reflect:'roar',bonk:'headbutt',charge:'stampede'},
- samurai:{jab:'iai',rush:'iai',clash:'lock',spin:'whirl',bonk:'whirl',slam:'leap',quake:'leap',cast:'wind',reflect:'wind',charge:'dash'},
- robot:{jab:'rocket',bonk:'rocket',rush:'blink',clash:'saber',spin:'saber',parry:'shield',quake:'emp',slam:'emp',charge:'boost'}
-}
 // Attacker pose, defender pose, sound and the frame it plays on.
 const moves:Record<Special,[Pose,Pose,Cue,number]>={
  fire:['strike','guard','shot',0],bayonet:['strike','guard','thump',2],grenade:['sweep','guard','tap',0],
@@ -67,21 +54,11 @@ const moves:Record<Special,[Pose,Pose,Cue,number]>={
  rocket:['strike','guard','servo',0],blink:['strike','guard','bleep',0],saber:['sweep','sweep','zap',2],
  shield:['strike','guard','zap',2],emp:['ready','hit','zap',0],boost:['ready','ready','servo',0]
 }
-// Finishing moves per theme, replacing some of the classic exits.
-type Finish=Exit|'blast'|'flee'|'slice'|'glitch'
-const finishes:Record<ThemeId,Partial<Record<Exit,Finish>>>={
- medieval:{},
- war:{smoke:'blast',scatter:'blast',flatten:'blast',bounce:'blast'},
- wild:{bounce:'flee',tumble:'flee',smoke:'flee'},
- samurai:{bounce:'slice',tumble:'slice',flatten:'slice',sink:'slice'},
- robot:{shrink:'glitch',sink:'glitch',smoke:'glitch',flatten:'glitch'}
-}
-const styled=(beat:Beat|undefined):Move|undefined=>beat&&(styles[figureTheme()][beat]??beat)
-const special=(m:Move|undefined):m is Special=>!!m&&m in moves
+const special=(m:Action|undefined):m is Special=>!!m&&m in moves
 // Drawing helpers for the close-up, all at the figures' half-pixel size.
 const P=.5,snap=(a:number)=>Math.round(a/P)*P
 function disc(ctx:Ctx,cx:number,cy:number,r:number,white:boolean){
- ctx.fillStyle=white?'white':'black'
+ ctx.fillStyle=white?(colored?'#ffcb77':'white'):(colored?'#281731':'black')
  for(let y=-r;y<=r;y+=P){
    const w=Math.sqrt(Math.max(0,r*r-y*y)),a=snap(cx-w),b=snap(cx+w)
    ctx.fillRect(a,snap(cy+y),Math.max(P,b-a),P)
@@ -154,29 +131,13 @@ function cut(ctx:Ctx,u:number,draw:()=>void,q:number){
  if(q<.6)line(ctx,u-14,y0-14*k,u+14,y0+14*k,true,2,P)
 }
 export const FIG=.8
-const heavy=new Set<Beat>(['clash','rush','jab','slam','bonk','spin','quake','charge'])
-// Camera shake and the decisive-blow flash for a duel frame.
-const shaking=new Set<Move>(['fire','bayonet','grenade','shell','pounce','tussle','stomp','headbutt','stampede','iai','lock','leap','whirl','rocket','blink','saber','emp'])
-export function impact(a:Role,b:Role,frame:number){
- const [,,...sequence]=scores[a][b]
- const index=Math.floor(frame/5),beat=styled(sequence[index]),f=frame%5
- const last=index===sequence.length-1
- let shake=0
- if(beat&&(heavy.has(beat as Beat)||shaking.has(beat)))shake=f===2?(last?4:2.5):f===3?1.2:0
- if(beat==='grenade'||beat==='shell')shake=f===3?(last?4:3):f===4?1.5:f===2&&beat==='shell'?3:0
- if(beat==='quake'||beat==='stampede')shake=f>=1?2:0
- if(beat==='tussle')shake=1.5
- if(frame===sequence.length*5)shake=2
- return {shake,flash:last&&f===(beat==='grenade'||beat==='iai'?3:2)&&!!beat&&(heavy.has(beat as Beat)||shaking.has(beat))}
-}
 // sub is the fraction between clock frames; it smooths motion but never changes cues.
 export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cue:Cue)=>void,sub=0){
- const [,script,...sequence]=scores[a][b]
  const theme=figureTheme()
- const beat=sequence[Math.floor(frame/5)],move=styled(beat)
- const exit:Finish=finishes[theme][script]??script
+ const [,exit,...sequence]=script(theme,a,b)
+ const move=sequence[Math.floor(frame/5)]
  const after=frame-sequence.length*5, f=frame%5,t=Math.min(1,(f+sub)/4),wave=Math.sin(t*Math.PI)
- const [first,second,cue,cueAt]:[Pose,Pose,Cue?,number?]=special(move)?moves[move]:beats[beat]??['cheer','fall']
+ const [first,second,cue,cueAt]:[Pose,Pose,Cue?,number?]=special(move)?moves[move]:beats[move]??['cheer','fall']
  if(cue&&f===(cueAt??(['clash','clank','rumble'].includes(cue)?2:0)))play(cue)
  if(after===0)play(exit==='frog'||exit==='flee'?'hop':exit==='blast'?'boom':exit==='slice'?'shing':exit==='glitch'?'zap':'grunt')
  if(after===6)play('win')
@@ -227,11 +188,11 @@ export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cu
      if(value!==' ')line(ctx,cx+i,cy+j,cx+i,cy+j,value==='#'?size===3:size===1,size)
    }))
  }
- if(!special(move))switch(beat){
+ if(!special(move))switch(move){
   case 'bow':lean=.48*wave;angle=lean;break
   case 'parry':u-=7*wave;x-=3*wave;break
   case 'duck':u-=6*wave;y=0;lean=-.6*wave;squat=1-wave*.37;break
-  case 'charge':x-=t*8;arc(x,-21,25-t*9,8);break
+  case 'charge':x-=wave*8;arc(x,-21,25-t*9,8);break
   case 'hop':y=-26*wave;x+=8*wave;u-=5*wave;break
   case 'slam':y=-20*(1-t);x+=11*wave;v=f>1?-8*wave:0;break
   case 'rush':x+=22*wave;u+=10*wave;break
@@ -241,8 +202,8 @@ export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cu
   case 'clash':x+=5*wave;u-=5*wave;break
   case 'jab':x+=9*wave;u+=4*wave;break
   case 'feint':x+=Math.sin(t*5)*8;u+=5*wave;break
-  case 'cast':case 'hex':case 'reflect':v=beat==='hex'?0:-7*wave;break
-  case 'taunt':case 'stare':symbol(beat==='taunt'?u:x,-55,beat==='taunt'?['###','  #',' ##',' # ','   ',' # ']:['#','#','#',' ','#']);break
+  case 'cast':case 'hex':case 'reflect':v=move==='hex'?0:-7*wave;break
+  case 'taunt':case 'stare':symbol(move==='taunt'?u:x,-55,move==='taunt'?['###','  #',' ##',' # ','   ',' # ']:['#','#','#',' ','#']);break
  }
  else{
    const p=(n:number)=>Math.min(1,(f+sub)/n),hit=(at:number)=>{if(f>=at)pb='hit'}
@@ -278,7 +239,7 @@ export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cu
       if(f===2)play('boom')
       break}
     case 'advance':{
-      x+=10*t
+      x+=10*wave
       for(let j=0;j<3;j++){const px=x-6+Math.sin(frame*5+j*2)*14,py=-2-((frame*3+j*7)%9);if((f+j)%2)symbol(px,py,star)}
       cloud(ctx,[[x-8,-2,2+t*2],[x-12,-3,1.5+t]])
       if(f===3)play('shot')
@@ -328,7 +289,7 @@ export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cu
       if(f>=2){hit(2);for(let k=0;k<3;k++){const a=frame*.8+k*2.1;symbol(u+Math.cos(a)*7-1,-56+Math.sin(a)*2,star)}}
       break}
     case 'stampede':{
-      x+=8*t
+      x+=8*wave
       cloud(ctx,[[x-10,-3,4+t*3],[x-18,-5,3+t*4],[x-26,-3,2+t*3]])
       break}
     // Samurai: the quick draw, locked blades, leaping cuts and wind slashes
@@ -355,12 +316,12 @@ export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cu
       break}
     case 'leap':{
       const q=p(2.4)
-      x=-22+(u+8)*q;y=-46*Math.sin(Math.PI*q)
+      x=-22+(u+8)*wave;y=-46*Math.sin(Math.PI*q)
       if(f>=2){crescent(ctx,u-6,-30,20,-1.9,-.1+(f-2)*.3);hit(3)}
       if(f===2)play('shing')
       break}
     case 'wind':bolt(x+11,u-6);if(f>=3)hit(3);break
-    case 'dash':x+=14*t;speed(ctx,x-30,x-6,frame);break
+    case 'dash':x+=14*wave;speed(ctx,x-30,x-6,frame);break
     // Robots: rocket fists, teleports, energy blades, force fields and pulses
     case 'rocket':{
       const q=Math.max(0,p(3)*1.2-.2)
@@ -415,37 +376,36 @@ export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cu
  const pair=a+b
  const beatIndex=Math.floor(frame/5)
  // Character business between the main beats.
- if(pair==='pk'&&move==='stare'){
+ if(theme==='medieval'&&pair==='pk'&&move==='stare'){
    angle=-.2
    for(let j=0;j<=f;j+=2)symbol(29+j*3,-43-j*3,['###','  #',' # ','#  ','###'])
  }
- if(pair==='pp'&&move==='bow'){
+ if(theme==='medieval'&&pair==='pp'&&move==='bow'){
    // Both try to give way, then bump helmets.
-   if(beatIndex===0){x-=wave*6;u+=wave*6}
-   else{x+=wave*6;u-=wave*6;lean=.36*wave;angle=lean}
+   x-=wave*6;u+=wave*6
  }
- if(pair==='nn'&&move==='clash'){
+ if(theme==='medieval'&&pair==='nn'&&move==='clash'){
    const high=beatIndex===1
    y=high?-9*wave:0;v=high?0:-9*wave
    if(f===2)play('clank')
  }
- if(pair==='bq'&&move==='charge'){
+ if(theme==='medieval'&&pair==='bq'&&move==='charge'){
    const radius=18-11*t
    for(let j=0;j<5;j++){
      let z=frame*.7+j*Math.PI*2/5
      arc(x+Math.sin(z)*radius,-39+Math.cos(z)*radius,5,4)
    }
  }
- if(pair==='qr'&&move==='cast'){
+ if(theme==='medieval'&&pair==='qr'&&move==='cast'){
    for(let j=0;j<3;j++)arc(u-8+j*7,-44+f*7,6,6)
  }
- if(pair==='rn'&&move==='slam'){
+ if(theme==='medieval'&&pair==='rn'&&move==='slam'){
    v=0;h=1-t*.58;s=1+t*.25
    x+=t*16
  }
  if(after>=0){
    const q=Math.min(1,(after+sub)/8)
-   x+=44*Math.max(0,(after+sub-6)/5)
+   x+=44*Math.min(1,Math.max(0,(after+sub-5)/6))
    switch(exit){
      case 'bounce':v=-Math.abs(Math.sin(2*Math.PI*q))*24;u+=q*25;angle=q*4;break
      case 'tumble':u+=26*q;angle=-q*5;v=-18*q;break
@@ -485,10 +445,39 @@ export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cu
       }
    }
  }
+ // Carry movement across beats. Keep a pass-through attacker on the far
+ // side until the defender has vanished, then step back onto the square.
+ const contact=after+3+sub
+ const settle=Math.min(1,Math.max(0,(contact-7)/6))
+ if(theme==='samurai'&&a==='n'&&contact>=0){x=34-12*settle;flip=-1}
+ if(theme==='samurai'&&a==='k'&&move==='leap')y*=.52
+ if(theme==='wild'&&a==='b'&&contact>=-7&&contact<7){
+   y=-14*Math.sin((contact+7)*Math.PI/14)
+   if(move==='wind')v=-16*t
+ }
+ if(theme==='wild'&&a==='p'&&contact>=-7&&contact<3){
+   // The rabbit dives beneath the board and pops up below its rival.
+   if(contact<-2){squat=Math.max(.06,1-t);y=0;x=-22+18*t;cloud(ctx,[[x,-2,4]])}
+   else{x=-4+17*wave;squat=.1+.9*Math.min(1,t*3);y=-9*wave;v=-12*wave}
+ }
+ if(theme==='wild'&&a==='q'&&move==='feint'){squat=1-.45*wave;lean=.35*wave}
+ if(theme==='wild'&&a==='n'&&move==='stomp'){flip=-1;x+=22*wave;lean=-.5*wave;pa='walk'}
+ if(theme==='wild'&&a==='r'&&move==='stomp'&&contact>=-2){x+=22*wave;h=1-.5*wave}
+ if(theme==='war'&&a==='r'&&move==='fire'){x-=wave*6;lean=-.09*wave}
+ if(theme==='war'&&a==='q'&&move==='grenade'){squat=1-.35*t;lean=-.28*t}
+ if(theme==='robot'&&a==='k'&&move==='slam'){
+   x+=28*wave;y=-25*Math.max(0,1-2*t);lean=.3*wave
+ }
+ if(theme==='robot'&&a==='q'&&move==='emp'){
+   y=-10*wave;h=1-.42*t;s=h
+ }
+ if(theme==='medieval'&&a==='q'&&contact>=-7&&contact<=6)y-=9*Math.sin((contact+7)*Math.PI/13)
+ if(theme==='medieval'&&a==='r'&&move==='slam'){x=-22+27*wave;y=-19*Math.max(0,1-2*t)}
+ if(theme==='medieval'&&a==='k'&&contact>=0&&after<0){h*=1-.34*t;angle+=.35*t}
  // Figures are drawn at FIG scale so the larger art keeps the stage spacing of the scripts.
  ground(ctx,x,0,FIG*.85,.5)
  if(after<7)ground(ctx,u,0,s*FIG*.85,.5)
- if(after<8&&!(after>=0&&exit==='frog')&&!(after>2&&pair==='rn')){
+ if(after<8&&!(after>=0&&exit==='frog')&&!(after>2&&theme==='medieval'&&pair==='rn')){
   const p:Pose=after<0?pb:exit==='flee'?'walk':['lift','bounce','flatten','tumble','shrink','sink','blast','slice','glitch'].includes(exit)?'hit':'fall'
   // A sliced figure freezes on its last frame while the cut slides apart.
   const time=exit==='slice'&&after>=0?4:(after<0?f:after)+sub
@@ -500,38 +489,39 @@ export function duel(ctx:Ctx,art:Art,a:Role,b:Role,c:Color,frame:number,play:(cu
  }
  if(!hideA)glitched(ctx,()=>character(ctx,art,a,c,x,y,flip,after>=8?'walk':pa,(after<0?f:after)+sub,FIG,FIG*squat,lean),glitchA,frame+3)
  // Props drawn in front of both actors, independent of atlas poses.
- if(pair==='nn'&&after>=0){
+ if(theme==='medieval'&&pair==='nn'&&after>=0){
    const q=after/11
    symbol(18+q*31,Math.min(-8,-26-27*Math.sin(q*5.2)+q*8),
      ['   ######  ','  #......# ',' #........#','#..########','#..#......#',' ##########',' #.#.#.#.##','  ######## '])
    if(after===8)play('clank')
  }
- if(pair==='pp'&&move==='hop'&&theme==='medieval'){
+ if(theme==='medieval'&&pair==='pp'&&move==='hop'){
    // A stray shield sails beneath the jumping pawn.
    symbol(13-t*55,-11-4*wave,['  #####  ',' #.....# ','#...#...#','#..###..#','#...#...#',' #.....# ','  #####  '])
  }
- if(pair==='qr'&&after>=0&&after<9){
+ if(theme==='medieval'&&pair==='qr'&&after>=0&&after<9){
    for(let j=0;j<28;j++){
      const px=22+Math.sin(j*89)*(6+after*3)
      const py=Math.min(-1,-33+(j%8)*3+after*after*.7)
      line(ctx,px,py,px+1,py,true,3);line(ctx,px,py,px+1,py)
    }
  }
- if(pair==='rn'&&after>=0&&after<9){
+ if(theme==='medieval'&&pair==='rn'&&after>=0&&after<9){
    symbol(12,-4,[' ######################## ','#...##....##...##....#..##',' ######################## '])
    if(after===4)play('clank')
  }
- if(pair==='bq'&&after>=0&&after<7){
+ if(theme==='medieval'&&pair==='bq'&&after>=0&&after<7){
    for(let j=0;j<4;j++)arc(u+12*Math.sin(after+j*1.57),-27+after*4+10*Math.cos(after+j*1.57),5,4)
  }
  if(move==='cast'||move==='reflect')bolt(x+11,u-6)
  if(move==='hex')bolt(u-11,x+6)
- if(!special(move)&&(cue==='clash'||cue==='clank'||beat==='slam')&&f>=2){
+ if(!special(move)&&(cue==='clash'||cue==='clank'||move==='slam')&&f>=2){
    for(let j=0;j<9;j++){
      const t=f-1,dx=(j%5-2)*3,dy=t*3-10-(j*3)%8
-     const px=(beat==='clash'?0:u-9)+t*dx,py=-22+t*dy
+     const px=(move==='clash'?0:u-9)+t*dx,py=-22+t*dy
      for(const w of [3,1])line(ctx,px,py,px+dx*.5,py+dy*.3,w===1,w,.5)
    }
  }
- if(!special(move)&&(cue==='clash'||cue==='clank'||beat==='slam')&&f>=2)arc(beat==='clash'?0:beat==='parry'?x+11:u-9,-22,7+(f-2)*5,8)
+ if(!special(move)&&(cue==='clash'||cue==='clank'||move==='slam')&&f>=2)arc(move==='clash'?0:move==='parry'?x+11:u-9,-22,7+(f-2)*5,8)
+ signature(ctx,theme,a,contact,x,y,u,v)
 }

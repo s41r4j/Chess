@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {point,overhead} from '../src/geometry.ts'
 import type {Square} from 'chess.js'
 import {roles,poses,lengths} from '../src/catalog.ts'
-import {duration,scores} from '../src/duels.ts'
+import {themes} from '../src/figures.ts'
+import {duration,script} from '../src/duels.ts'
 process.env.PORT??='4183'
 const {server}=await import('../server.ts')
 const base='http://127.0.0.1:'+process.env.PORT
@@ -89,7 +90,9 @@ try{
  console.log("Verified HTTP at "+base)
  await p.screenshot({path:'docs/title.png'})
  assert.equal(await p.locator('#board').isVisible(),false)
- await click(p,'#start');await click(p,'[data-action="local"]')
+ await click(p,'#start')
+ await p.screenshot({path:'docs/setup.png'})
+ await click(p,'[data-action="local"]')
  await p.screenshot({path:'docs/game.png'})
  await p.keyboard.press('v')
  assert.equal(await p.inputValue('#view'),'other')
@@ -106,7 +109,23 @@ try{
  await p.screenshot({path:'docs/settings.png'})
  await p.click('#effects')
  await p.click('#effects')
+ await p.click('#motion')
+ assert.equal(await p.inputValue('#speed'),'0')
+ assert.ok(await p.isDisabled('#rate'))
+ await p.click('#motion')
+ await p.selectOption('#rate','2')
+ await p.click('#battlesOn')
+ await p.click('#idle')
+ await p.click('#color')
+ await p.reload()
+ await p.click('#titleMenu [data-action=settings]')
+ assert.equal(await p.inputValue('#rate'),'2')
+ for(const id of ['color','idle','battlesOn']){
+   assert.equal(await p.isChecked('#'+id),false)
+   await p.click('#'+id)
+ }
  await click(p,'dialog header [data-action="close"]')
+ await click(p,'#start');await click(p,'[data-action="local"]')
  const mobile=await open(base,390,844)
  await mobile.screenshot({path:'docs/mobile-title.png'})
  await click(mobile,'#start');await click(mobile,'[data-action="local"]')
@@ -134,9 +153,13 @@ try{
  await p.getByText('View',{exact:true}).filter({visible:true}).first().click()
  await click(p,'#menus [data-action="theater"]')
  await p.screenshot({path:'docs/theater.png'})
- await click(p,'#pause')
+ if(await p.innerText('#pause')==='Pause')await click(p,'#pause')
  await p.evaluate("window.__name = fn => fn")
- const frames=await p.evaluate(({roles,poses,lengths,durations})=>{
+ let frames=0
+ for(const {id,names} of themes){
+ await p.selectOption('#world',id)
+ await p.waitForFunction(name=>document.querySelector('#actor option')!.textContent!.includes(name),names.p)
+ frames+=await p.evaluate(({roles,poses,lengths,durations})=>{
    const select=(id:string,v:string)=>{
      const input=document.getElementById(id) as HTMLSelectElement
      input.value=v;input.dispatchEvent(new Event('change'))
@@ -156,8 +179,12 @@ try{
      select('side',side);select('actor',a);select('pose',pose);total+=check(lengths[pose])
      if(['idle','select','walk'].includes(pose)){select('pose','rear-'+pose);total+=check(lengths[pose])}
    }
+   document.getElementById('battles')!.click()
    return total
- },{roles,poses,lengths,durations:Object.fromEntries(roles.flatMap(a=>roles.map(b=>[a+b,duration(scores[a][b])])))})
+ },{roles,poses,lengths,durations:Object.fromEntries(roles.flatMap(a=>roles.map(b=>[a+b,duration(script(id,a,b))])))})
+ }
+ await p.selectOption("#world","medieval")
+ await p.waitForFunction(()=>document.querySelector("#actor option")!.textContent!.includes("Footman"))
  console.log(frames,'theater frames visited')
  await click(p,'dialog header [data-action="close"]')
  await click(p,'#new');await click(p,'[data-action="local"]')
@@ -187,6 +214,9 @@ try{
  await p.waitForFunction(()=>location.hash.length>10)
  const b=await open(p.url().replace('/#','/CHESS.html#'))
  await wait(b,'Online Game — You play Black')
+ // A first-time guest names themselves; the host's card for them shows it.
+ await b.fill('#joinName','Guest');await click(b,'[data-action="joinGo"]')
+ await p.waitForFunction(()=>document.querySelector('#far')!.textContent!.includes('Guest'))
  await p.selectOption('#speed','0');await b.selectOption('#speed','0')
  await move(p,'e2','e4');await wait(b,'e4')
  await move(b,'d7','d5',true);await wait(p,'d5')

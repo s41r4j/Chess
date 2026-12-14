@@ -20,6 +20,15 @@ const voices:Record<Voice,Partial<Record<string,[Cue,number,number][]>>>={
 }
 const fanfares:Record<Voice,number[]>={medieval:[1,1.5,2,1.89,2,2.52,3],war:[1,1.33,1.66,2,1.66,2,2.66],wild:[1,1.25,1.5,1.25,1.5,2,2.5],samurai:[1,9/8,3/2,5/3,3/2,2,9/4],robot:[1,2,1.5,3,2,4,3]}
 export type Cue=keyof typeof sounds
+// Background for each battlefield: how loud its wind is, and the distant sounds that drift in
+// now and then as [cue, lowest rate, highest rate].
+const beds:Record<Voice,{wind:number,cutoff:number,hum?:number,chance:number,far:[Cue,number,number][]}>={
+ medieval:{wind:.11,cutoff:520,chance:.22,far:[['trill',.45,.6],['bell',.25,.3],['horn',.5,.5]]},
+ war:{wind:.08,cutoff:380,chance:.3,far:[['boom',.45,.7],['shot',.35,.55],['whistle',.5,.7]]},
+ wild:{wind:.06,cutoff:700,chance:.42,far:[['trill',.8,1.3],['trill',.6,.9],['growl',.55,.75]]},
+ samurai:{wind:.1,cutoff:600,chance:.24,far:[['pluck',.5,1],['pluck',.75,.75],['bell',.5,.5]]},
+ robot:{wind:.035,cutoff:280,hum:.03,chance:.32,far:[['bleep',.4,.8],['servo',.55,.9],['zap',.3,.4]]}
+}
 export class Sound{
  ctx?:AudioContext
  gain?:GainNode
@@ -27,6 +36,9 @@ export class Sound{
  volume=.72
  voice:Voice='medieval'
  buffers=new Map<Cue,AudioBuffer>()
+ ambience=false
+ private bed?:{voice:Voice,stop():void}
+ private noise?:AudioBuffer
  unlock(){
    if(!this.enabled||!window.AudioContext)return
    if(!this.ctx){
@@ -37,8 +49,56 @@ export class Sound{
    this.adjust()
    if(this.ctx.state==='suspended')void this.ctx.resume()
  }
- adjust(){if(this.gain)this.gain.gain.value=this.enabled?this.volume:0}
- private note(name:Cue,delay=0,rate=1){
+ adjust(){
+   if(this.gain)this.gain.gain.value=this.enabled?this.volume:0
+   this.setAmbience(this.ambience)
+ }
+ // Starts, swaps or stops the background for the current battlefield. It fades in and out,
+ // and falls silent while the page is in the background.
+ setAmbience(on:boolean){
+   this.ambience=on
+   const ctx=this.ctx,want=on&&this.enabled&&!!ctx
+   if(this.bed&&(!want||this.bed.voice!==this.voice)){this.bed.stop();this.bed=undefined}
+   if(!want||this.bed)return
+   const bed=beds[this.voice],out=ctx.createGain(),t=ctx.currentTime
+   out.gain.value=0;out.gain.setTargetAtTime(document.hidden?0:1,t,1.2);out.connect(this.gain!)
+   if(!this.noise){
+     // Four seconds of brown noise whose ends are crossfaded, so the loop has no seam.
+     const rate=ctx.sampleRate,len=rate*4,fade=rate/4
+     const buffer=ctx.createBuffer(1,len+fade,rate),d=buffer.getChannelData(0)
+     let b=0
+     for(let i=0;i<d.length;i++){b=.985*b+.015*(Math.random()*2-1);d[i]=b*4}
+     for(let i=0;i<fade;i++)d[i]=d[i]*(i/fade)+d[len+i]*(1-i/fade)
+     this.noise=ctx.createBuffer(1,len,rate);this.noise.copyToChannel(d.subarray(0,len),0)
+   }
+   const wind=ctx.createBufferSource();wind.buffer=this.noise;wind.loop=true
+   const filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=bed.cutoff
+   const gust=ctx.createOscillator(),depth=ctx.createGain();gust.frequency.value=.06;depth.gain.value=bed.cutoff*.55
+   gust.connect(depth);depth.connect(filter.frequency)
+   const level=ctx.createGain();level.gain.value=bed.wind
+   wind.connect(filter);filter.connect(level);level.connect(out)
+   const sources:AudioScheduledSourceNode[]=[wind,gust]
+   if(bed.hum)for(const f of [55,110.4]){
+     const o=ctx.createOscillator(),g=ctx.createGain(),lp=ctx.createBiquadFilter()
+     o.type='sawtooth';o.frequency.value=f;lp.type='lowpass';lp.frequency.value=180;g.gain.value=bed.hum
+     o.connect(lp);lp.connect(g);g.connect(out);sources.push(o)
+   }
+   for(const s of sources)s.start()
+   const far=ctx.createGain();far.gain.value=.13;far.connect(out)
+   const timer=window.setInterval(()=>{
+     if(document.hidden||Math.random()>bed.chance)return
+     const [cue,lo,hi]=bed.far[Math.floor(Math.random()*bed.far.length)]
+     this.note(cue,0,lo+(hi-lo)*Math.random(),far)
+   },1600)
+   const hide=()=>out.gain.setTargetAtTime(document.hidden?0:1,ctx.currentTime,.4)
+   document.addEventListener('visibilitychange',hide)
+   this.bed={voice:this.voice,stop(){
+     clearInterval(timer);document.removeEventListener('visibilitychange',hide)
+     out.gain.setTargetAtTime(0,ctx.currentTime,.25)
+     setTimeout(()=>{for(const s of sources)try{s.stop()}catch{};out.disconnect()},1500)
+   }}
+ }
+ private note(name:Cue,delay=0,rate=1,to?:AudioNode){
    const ctx=this.ctx
    if(!this.enabled||!ctx)return
    const [start,end,len,noise]=sounds[name]
@@ -56,7 +116,7 @@ export class Sound{
      this.buffers.set(name,buffer)
    }
    const node=ctx.createBufferSource();node.buffer=buffer;node.playbackRate.value=rate
-   node.connect(this.gain!);node.start(ctx.currentTime+delay)
+   node.connect(to??this.gain!);node.start(ctx.currentTime+delay)
  }
  play(name:Cue){
    const own=voices[this.voice][name]

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {Chess} from 'chess.js'
 import {roles,poses,lengths} from '../src/catalog.ts'
 import {frame,themes,W,H} from '../src/figures.ts'
-import {scores,duration} from '../src/duels.ts'
+import {scores,duration,script} from '../src/duels.ts'
 import {validMove,captureSquare,result} from '../src/rules.ts'
 import {Timeline} from '../src/animation.ts'
 import {square,perspective,overhead} from '../src/geometry.ts'
@@ -49,6 +49,35 @@ test('playback cannot alter chess state',()=>{
  queue.advance(800);queue.skip()
  assert.equal(game.fen(),fen)
 })
+test('battles and movement can be disabled independently',()=>{
+ const chess=new Chess(),timeline=new Timeline()
+ chess.move('e4');chess.move('d5')
+ const capture=chess.move('exd5')
+ const walk=timeline.add(capture,false)!
+ assert.equal(walk.score,null)
+ assert.equal(walk.length,walk.steps)
+ timeline.skip()
+ timeline.speed=0
+ assert.equal(timeline.add(capture),undefined)
+ assert.equal(timeline.current,undefined)
+})
+test('all 180 fights have distinct choreography and every character has a color palette',()=>{
+ const sequences=new Set()
+ for(const {id} of themes)for(const a of roles){
+   for(const b of roles){
+     const scene=script(id,a,b)
+     sequences.add(scene.slice(1).join(' '))
+     assert.ok(duration(scene)>=20&&duration(scene)<=50)
+   }
+   for(const side of [true,false]){
+     const pixels=frame(a,side,'idle',0,false,id,true)
+     const colors=new Set()
+     for(let i=0;i<pixels.length;i+=4)if(pixels[i+3]&&pixels[i]!==pixels[i+2])colors.add(pixels.slice(i,i+3).join())
+     assert.ok(colors.size>9,id+' '+a+' palette')
+   }
+ }
+ assert.equal(sequences.size,180)
+})
 test('36 distinct timed scripts',()=>{
  const set=new Set()
  for(const a of roles)for(const b of roles){
@@ -85,7 +114,7 @@ test('computer plays a legal reply and recognizes immediate checkmate',()=>{
  for(const san of ['e4','e5','Nf3','Nc6','Bc4','Nf6','d3'])game.move(san)
  assert.ok(validMove(game,choose(game.history(),350)!))
 })
-import {Match,Clock,GRACE} from '../src/match.ts'
+import {Match,Clock,GRACE,BATTLE} from '../src/match.ts'
 test('room rules: seats, clocks, flags and abandonment',()=>{
  let n=0
  const m=new Match('r',()=>'t'+n++,{base:60_000,inc:2000})
@@ -110,4 +139,60 @@ test('room rules: seats, clocks, flags and abandonment',()=>{
  const c=Clock.from({w:5000,b:5000,base:5000,inc:0})
  c.run('w',0);c.pause(2000)
  assert.equal(c.left('w',99999),3000)
+})
+test('a capture delays the reply clock while the battle plays',()=>{
+ let n=0
+ const m=new Match('d',()=>'d'+n++,{base:60_000,inc:0})
+ m.seat();m.arrive('w',0);m.arrive('b',0)
+ m.play('w',{type:'move',choice:{from:'e2',to:'e4'}},0)
+ m.play('b',{type:'move',choice:{from:'d7',to:'d5'}},1000)
+ // exd5 captures: Black's clock waits out the battle before it runs.
+ m.play('w',{type:'move',choice:{from:'e4',to:'d5'}},3000)
+ assert.equal(m.snapshot('b',3000).clock!.delay,BATTLE)
+ assert.equal(m.clock!.left('b',3000+BATTLE),59_000)
+ assert.equal(m.clock!.left('b',3000+BATTLE+500),58_500)
+ // Moving inside the delay costs nothing, and unused delay is not banked.
+ m.play('b',{type:'move',choice:{from:'d8',to:'d5'}},3500)
+ assert.equal(m.clock!.b,59_000)
+ // Qxd5 is a capture too, so White's 58 s wait out the battle first.
+ assert.equal(m.clock!.left('w',3500+BATTLE),58_000)
+ assert.equal(m.clock!.left('w',3500+BATTLE+2000),56_000)
+ // A quiet move starts the clock at once.
+ m.play('w',{type:'move',choice:{from:'g1',to:'f3'}},3500+BATTLE+2000)
+ assert.equal(m.snapshot('w',3500+BATTLE+2000).clock!.delay,0)
+ // Holding keeps a local clock still while the board animates.
+ const c=new Clock(10_000,0)
+ c.run('w',0);c.hold(4000)
+ assert.equal(c.left('w',5000),9000)
+})
+import {cleanName,REACTIONS} from '../src/rules.ts'
+test('online extras: names, battlefields, reactions and spectators',()=>{
+ assert.equal(cleanName('  <b>Sir   Lancelot</b> the Brave  '),'bSir Lancelot/b ')
+ assert.equal(cleanName(42),'')
+ let n=0
+ const m=new Match('x',()=>'x'+n++)
+ m.seat();m.arrive('w',0)
+ // Names and battlefields are accepted before the opponent arrives.
+ assert.ok(m.play('w',{type:'hello',name:'Ada<script>',theme:'samurai'},0))
+ assert.ok(m.play('b',{type:'hello',name:'Bo',theme:'bogus'},0))
+ assert.deepEqual(m.snapshot('b',0).names,{w:'Adascript',b:'Bo'})
+ assert.deepEqual(m.snapshot('b',0).themes,{w:'samurai',b:''})
+ // A reaction needs someone to hear it, a known phrase, and 1.5 s between reactions.
+ assert.equal(m.play('w',{type:'react',id:1},10_000),false)
+ m.arrive('b',0)
+ assert.ok(m.play('w',{type:'react',id:1},10_000))
+ assert.equal(m.play('w',{type:'react',id:2},11_000),false)
+ assert.equal(m.play('b',{type:'react',id:REACTIONS.length},11_000),false)
+ assert.ok(m.play('b',{type:'react',id:0},11_000))
+ assert.deepEqual(m.snapshot('w',11_000).said,{seat:'b',id:0,n:2})
+ // Spectators see both names and cannot be mistaken for a seat.
+ const view=m.watch(11_000)
+ assert.equal(view.watch,true);assert.equal(view.token,'');assert.equal(view.connected,true)
+ // A rematch swaps colors, and the names travel with their players.
+ m.play('w',{type:'resign'},12_000)
+ m.play('w',{type:'rematch'},12_000);m.play('b',{type:'rematch'},12_000)
+ assert.deepEqual(m.snapshot('w',12_000).names,{w:'Bo',b:'Adascript'})
+ assert.equal(m.said,null)
+ // Saved and restored by a reloading host.
+ assert.deepEqual(Match.load(JSON.parse(JSON.stringify(m.save()))).names,{w:'Bo',b:'Adascript'})
 })

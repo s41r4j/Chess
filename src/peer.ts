@@ -7,7 +7,16 @@ import {GRACE,Match,type TimeControl} from './match'
 import type {Action,Snapshot} from './rules'
 import type {Online} from './network'
 
-const BEAT=4000,LOST=13000
+const BEAT=4000,LOST=13000,DIAL=15000
+// PeerJS ships a public STUN server and its own free TURN relays. A build can add more
+// reliable servers, for example a paid TURN service, as JSON in VITE_ICE_SERVERS:
+// [{"urls":"turn:turn.example.com:3478","username":"…","credential":"…"}]
+function iceServers(defaults:RTCIceServer[]):RTCIceServer[]{
+ let extra:RTCIceServer[]=[]
+ try{extra=JSON.parse(import.meta.env.VITE_ICE_SERVERS||'[]')}catch{}
+ return [...(Array.isArray(extra)?extra:[]),{urls:'stun:stun.cloudflare.com:3478'},...defaults]
+}
+const BLOCKED='Your browsers cannot reach each other directly. Some office, school and mobile networks block this. Still trying… If it keeps failing, one of you can switch networks (for example to a phone hotspot).'
 function rand(n:number){
  const abc='abcdefghijkmnpqrstuvwxyz23456789',bytes=crypto.getRandomValues(new Uint8Array(n))
  return Array.from(bytes,b=>abc[b%abc.length]).join('')
@@ -29,6 +38,7 @@ export class PeerLink implements Online{
  private match?:Match
  private me=''
  private guest?:{conn:DataConnection,token:string,seen:number}
+ private watchers=new Map<DataConnection,number>() // spectators and when each was last heard from
  private seen=0
  private timers:number[]=[]
  private pending?:number
@@ -45,11 +55,15 @@ export class PeerLink implements Online{
  async connect(){
    this.issue=this.hosting?'Opening your table…':'Connecting to your friend…'
    this.update()
-   let Peer:typeof PeerType
-   try{({Peer}=await import('peerjs'))}
+   let Peer:typeof PeerType,options:{debug:0,config:RTCConfiguration}
+   try{
+     const lib=await import('peerjs')
+     Peer=lib.Peer
+     options={debug:0,config:{...lib.util.defaultConfig,iceServers:iceServers(lib.util.defaultConfig.iceServers??[])}}
+   }
    catch{this.issue='Could not load online play. Check your internet connection.';this.update();return}
    if(this.closed)return
-   if(this.hosting)this.host(Peer);else this.join(Peer)
+   if(this.hosting)this.host(Peer,options);else this.join(Peer,options)
    this.timers.push(window.setInterval(()=>this.beat(),1000))
  }
  send(action:Action){
@@ -60,6 +74,7 @@ export class PeerLink implements Online{
  }
  leave(){
    this.closed=true
+   for(const w of this.watchers.keys())try{w.close()}catch{}
    for(const t of this.timers)clearInterval(t)
    clearTimeout(this.pending)
    if(this.hosting)store.drop('CHESS.p2p.'+this.id)
@@ -68,14 +83,14 @@ export class PeerLink implements Online{
  }
 
  // Host side
- private host(Peer:typeof PeerType){
+ private host(Peer:typeof PeerType,options:object){
    const saved=store.get('CHESS.p2p.'+this.id)
    const match=this.match=saved?Match.load(JSON.parse(saved)):new Match(this.id,()=>rand(20),this.time)
    this.me=store.get('CHESS.room.'+this.id)??match.tokens.w
    match.arrive(match.seatOf(this.me)??'w')
    const open=()=>{
      if(this.closed)return
-     const peer=this.peer=new Peer(this.id,{debug:0})
+     const peer=this.peer=new Peer(this.id,options)
      peer.on('open',()=>{this.issue='';this.publish()})
      peer.on('connection',c=>this.accept(c))
      peer.on('disconnected',()=>{if(!this.closed&&!peer.destroyed)setTimeout(()=>peer.reconnect(),2000)})
@@ -100,6 +115,7 @@ export class PeerLink implements Online{
    c.on('data',raw=>{
      const msg=raw as {type?:string,token?:unknown}
      if(!msg||typeof msg!=='object')return
+     if(this.watchers.has(c)){this.watchers.set(c,Date.now());return}
      if(this.guest?.conn===c){
        this.guest.seen=Date.now()
        if(msg.type==='ping')return
@@ -109,6 +125,10 @@ export class PeerLink implements Online{
      }
      if(msg.type!=='join')return
      const seat=match.seat(typeof msg.token==='string'?msg.token:undefined)
+     if(!seat&&this.watchers.size<8){
+       // Both seats are taken: a newcomer joins the audience instead.
+       this.watchers.set(c,Date.now());this.publish();return
+     }
      if(!seat||seat===match.seatOf(this.me)){
        c.send({error:'Both seats are taken'});setTimeout(()=>c.close(),800);return
      }
@@ -117,8 +137,12 @@ export class PeerLink implements Online{
      match.arrive(seat)
      this.publish()
    })
-   c.on('close',()=>{if(this.guest?.conn===c)this.drop()})
-   c.on('error',()=>{if(this.guest?.conn===c)this.drop()})
+   const gone=()=>{
+     if(this.watchers.delete(c))this.publish()
+     else if(this.guest?.conn===c)this.drop()
+   }
+   c.on('close',gone)
+   c.on('error',gone)
  }
  private drop(){
    const g=this.guest
@@ -131,6 +155,11 @@ export class PeerLink implements Online{
  }
  private publish(){
    const m=this.match!
+   m.watchers=this.watchers.size
+   if(this.watchers.size){
+     const view=m.watch()
+     for(const w of this.watchers.keys())try{w.send(view)}catch{}
+   }
    store.set('CHESS.p2p.'+this.id,JSON.stringify(m.save()))
    store.set('CHESS.room.'+this.id,this.me)
    const g=this.guest
@@ -146,8 +175,8 @@ export class PeerLink implements Online{
  }
 
  // Guest side
- private join(Peer:typeof PeerType){
-   const peer=this.peer=new Peer({debug:0})
+ private join(Peer:typeof PeerType,options:object){
+   const peer=this.peer=new Peer(options)
    peer.on('open',()=>this.dial())
    peer.on('disconnected',()=>{if(!this.closed&&!peer.destroyed)setTimeout(()=>peer.reconnect(),2000)})
    peer.on('error',e=>{
@@ -174,7 +203,15 @@ export class PeerLink implements Online{
    }
    if(this.peer.disconnected){this.retry();return}
    const c=this.conn=this.peer.connect(this.id,{reliable:true,serialization:'json'})
+   // The broker found the host, but the direct link is still not up: a strict network is likely.
+   const stuck=window.setTimeout(()=>{
+     if(c!==this.conn||c.open||this.closed||this.fatal)return
+     this.conn=undefined;this.issue=BLOCKED;this.update()
+     try{c.close()}catch{}
+     this.retry(1500)
+   },DIAL)
    c.on('open',()=>{
+     clearTimeout(stuck)
      if(c!==this.conn)return
      this.seen=Date.now()
      c.send({type:'join',token:store.get('CHESS.room.'+this.id)??undefined})
@@ -191,6 +228,7 @@ export class PeerLink implements Online{
      this.update(msg)
    })
    c.on('close',()=>{
+     clearTimeout(stuck)
      if(c!==this.conn||this.closed||this.fatal)return
      this.conn=undefined
      this.issue='Connection lost. Reconnecting…'
@@ -207,6 +245,7 @@ export class PeerLink implements Online{
      const m=this.match
      if(!m)return
      if(this.guest&&now-this.guest.seen>LOST)this.drop()
+     for(const [w,seen] of this.watchers)if(now-seen>LOST){this.watchers.delete(w);try{w.close()}catch{}}
      if(!m.claimed.b&&now-m.created>GRACE){
        this.issue='The invitation expired after 10 minutes. Start a new online game.'
        this.update();this.leave();return

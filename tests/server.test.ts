@@ -34,8 +34,11 @@ test('creator plays White, guest claims Black, server validates moves',async()=>
    host.ws.send(JSON.stringify({type:'move',choice:{from:'e2',to:'e4'}}))
    // The illegal move is ignored; the legal one is applied and sent to both players.
    assert.deepEqual((await next).moves,['e4'])
+   // A third visitor watches: they see the game but hold no seat.
    const third=await send({type:'join',id:host.state.id})
-   assert.equal(third.reason,'Both seats are taken')
+   assert.equal(third.state.watch,true)
+   assert.equal(third.state.token,'')
+   assert.deepEqual(third.state.moves,['e4'])
  }finally{host.ws.close();guest.ws.close()}
 })
 test('limits room creation from one address',async()=>{

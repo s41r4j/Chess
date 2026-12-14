@@ -33,9 +33,11 @@ export async function assets(id:ThemeId){
 }
 export type Art=Awaited<ReturnType<typeof assets>>
 // Switches every figure, the scenery and the overhead board to another theme.
-export async function useTheme(art:Art,id:ThemeId){
+export async function useTheme(art:Art,id:ThemeId,current:()=>boolean){
  const [land,overhead]=await pictures_(id)
+ if(!current())return false
  setFigureTheme(id);forget()
  Object.assign(art,{land,overhead,theme:id})
  warm()
+ return true
 }
